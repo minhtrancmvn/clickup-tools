@@ -10,6 +10,7 @@ import { z } from "zod";
 import { BufferedOutput, expandUser, parseCli, processOutput, stringOption, type CliSpec, type Output } from "./common.js";
 import { run as runComment } from "./comment.js";
 import { ENV_FILE_ENV_VAR } from "./env.js";
+import { run as runFindDocs } from "./find-docs.js";
 import { run as runMoveTask } from "./move-task.js";
 import { runPullPage, runPullTask } from "./pull.js";
 import { run as runReadTask } from "./read-task.js";
@@ -26,6 +27,7 @@ export interface ToolRunners {
   pullTask: Runner;
   comment: Runner;
   moveTask: Runner;
+  findDocs: Runner;
 }
 
 const defaultRunners: ToolRunners = {
@@ -36,6 +38,7 @@ const defaultRunners: ToolRunners = {
   pullTask: runPullTask,
   comment: runComment,
   moveTask: runMoveTask,
+  findDocs: runFindDocs,
 };
 
 export function moveTaskArgv({
@@ -106,10 +109,32 @@ export function editCommentArgv({
   return argv;
 }
 
-export function pullPageArgv({ page_url, file_path = "", overwrite = false }: { page_url: string; file_path?: string; overwrite?: boolean }): string[] {
+export function pullPageArgv({
+  page_url,
+  file_path = "",
+  overwrite = false,
+  page_name = "",
+  dir_path = "",
+}: {
+  page_url: string;
+  file_path?: string;
+  overwrite?: boolean;
+  page_name?: string;
+  dir_path?: string;
+}): string[] {
   const argv = [page_url];
   if (file_path) argv.push("--output", file_path);
   if (overwrite) argv.push("--force");
+  if (page_name) argv.push(`--page=${page_name}`);
+  if (dir_path) argv.push("--dir", dir_path);
+  return argv;
+}
+
+export function findDocsArgv({ name = "", team_id = "", include_archived = false }: { name?: string; team_id?: string; include_archived?: boolean }): string[] {
+  const argv: string[] = [];
+  if (team_id) argv.push("--team-id", team_id);
+  if (include_archived) argv.push("--archived");
+  if (name) argv.push("--", name);
   return argv;
 }
 
@@ -217,7 +242,9 @@ The markdown file must contain a frontmatter entry pointing at the page:
     clickup-page: https://app.clickup.com/<workspace>/v/dc/<doc>/<page>
     ---
 
-To create a new page instead, use clickup-doc: <Doc URL> (and optionally clickup-parent-page: <page ID or URL>) without clickup-page; the first # heading becomes the page name, and the new clickup-page URL is written back into the file. A subtitle front matter field sets the page subtitle.
+To create a new page instead, use clickup-doc: <Doc URL> (and optionally clickup-parent-page: <page ID or URL>) without clickup-page; the first # heading becomes the page name, and the new clickup-page URL is written back into the file. To create a new Doc, use clickup-location: <Space, Folder or List URL> (or space:<ID>, folder:<ID>, list:<ID>, workspace) without clickup-doc or clickup-page; the # heading names the Doc and its first page, and both clickup-doc and clickup-page are written back. A subtitle front matter field sets the page subtitle.
+
+Files in a Doc page cannot be uploaded through the ClickUp API, so local images are refused unless allow_local_media=true; use hosted image URLs instead.
 
 Requires the CLICKUP_API_TOKEN environment variable (or a .env file passed with --env-file).`;
 
@@ -249,9 +276,15 @@ const MOVE_TASK_DESCRIPTION = `Move a ClickUp task to a new home List.
 
 The task keeps its status when the new List has a status with the same name. Otherwise the move is refused and the error lists the new List's statuses; call again with status set to one of them. With move_custom_fields=true the task's Custom Fields are added to the new List. For Tasks in Multiple Lists, only the home List changes.`;
 
-const PULL_PAGE_DESCRIPTION =`Save a ClickUp Doc page as Markdown that update_clickup_page can push back.
+const PULL_PAGE_DESCRIPTION =`Save a ClickUp Doc page as Markdown that update_clickup_page can push back, or explore a whole Doc.
 
-The result starts with clickup-page front matter (and subtitle when the page has one), then the page name as a # heading, then the page content. With file_path, the Markdown is written to that file (refused if it exists unless overwrite=true) and the tool reports the path; without file_path, the Markdown is returned. Edit the file and call update_clickup_page with it to push changes.`;
+The result starts with clickup-page front matter (and subtitle when the page has one), then the page name as a # heading, then the page content. With file_path, the Markdown is written to that file (refused if it exists unless overwrite=true) and the tool reports the path; without file_path, the Markdown is returned. Edit the file and call update_clickup_page with it to push changes.
+
+page_url can also be a Doc URL (https://app.clickup.com/<workspace>/v/dc/<doc>, e.g. from find_clickup_docs). Then: with neither page_name nor dir_path, the page tree is returned (one line per page with its URL); with page_name, that page is pulled (match by name, or "Parent / Child" path when names repeat); with dir_path, every page is written to that directory as its own file (01-intro.md, 02-setup.md, 02-01-install.md), each ready for update_clickup_page.`;
+
+const FIND_DOCS_DESCRIPTION = `Find ClickUp Docs whose name contains the given text (all Docs when name is empty).
+
+Returns one line per Doc: its URL, its name, and where it lives (Space, Folder, List or Workspace with the ID). Pass a Doc URL to pull_clickup_page to list its pages or pull them. Needs CLICKUP_TEAM_ID (or team_id). Archived Docs are left out unless include_archived=true.`;
 
 const PULL_TASK_DESCRIPTION = `Save a ClickUp task as Markdown that update_clickup_task can push back.
 
@@ -333,11 +366,29 @@ export function createServer(overrides: Partial<ToolRunners> = {}): McpServer {
     {
       description: PULL_PAGE_DESCRIPTION,
       inputSchema: {
-        page_url: z.string().describe("ClickUp Doc page URL, e.g. https://app.clickup.com/<workspace>/v/dc/<doc>/<page>."),
+        page_url: z
+          .string()
+          .describe("ClickUp Doc page URL (https://app.clickup.com/<workspace>/v/dc/<doc>/<page>) or Doc URL (without the page)."),
         ...fileArgs,
+        page_name: z.string().default("").describe("With a Doc URL: name (or \"Parent / Child\" path) of the page to pull."),
+        dir_path: z.string().default("").describe("With a Doc URL: directory to write every page into, one Markdown file per page."),
       },
     },
     async (args) => callRunner(runners.pullPage, pullPageArgv(args)),
+  );
+
+  server.registerTool(
+    "find_clickup_docs",
+    {
+      description: FIND_DOCS_DESCRIPTION,
+      inputSchema: {
+        name: z.string().default("").describe("Text the Doc name must contain (case-insensitive). Empty lists every Doc."),
+        team_id: z.string().default("").describe("Optional ClickUp team/workspace ID; defaults to CLICKUP_TEAM_ID."),
+        include_archived: z.boolean().default(false).describe("Include archived Docs."),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => callRunner(runners.findDocs, findDocsArgv(args)),
   );
 
   server.registerTool(

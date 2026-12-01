@@ -77,6 +77,7 @@ describe("MCP protocol", () => {
     expect(Object.keys(byName).sort()).toEqual([
       "add_clickup_comment",
       "edit_clickup_comment",
+      "find_clickup_docs",
       "move_clickup_task",
       "pull_clickup_page",
       "pull_clickup_task",

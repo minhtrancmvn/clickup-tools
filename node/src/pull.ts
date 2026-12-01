@@ -43,7 +43,8 @@ import {
   resolveDestination,
   stringValue,
 } from "./read-task.js";
-import { buildPageUrl, getPage, parsePageUrl } from "./update-page.js";
+import { findPageByName, flattenPages, getDocPages, pageFileName, type DocPage } from "./docs.js";
+import { buildPageUrl, getPage, parseDocUrl, parsePageUrl } from "./update-page.js";
 import { DEFAULT_OUTCOME_FIELD_ID, isCustomTaskId, type TaskDestination } from "./update-task.js";
 
 type Json = Record<string, unknown>;
@@ -88,6 +89,41 @@ export async function pullPage(pageUrl: string, apiToken: string): Promise<Pulle
   if (subtitle) front.push(["subtitle", subtitle]);
   const content = typeof record.content === "string" ? record.content : "";
   return { markdown: buildMarkdownFile(front, title, content), title, notes: [] };
+}
+
+/** Render a Doc's page tree: one indented line per page, with its URL. */
+export function renderPageTree(workspaceId: string, docId: string, pages: DocPage[]): string {
+  const lines = flattenPages(pages).map(
+    (placed) => `${"  ".repeat(placed.position.length - 1)}- ${placed.page.name}  ${buildPageUrl(workspaceId, docId, placed.page.id)}`,
+  );
+  return `${lines.length ? lines.join("\n") : "(this Doc has no pages)"}\n`;
+}
+
+/**
+ * Write every page of a Doc into `dir`, one file per page named by its position
+ * and name (01-intro.md, 02-setup.md, 02-01-install.md). Refuses before
+ * writing anything when a file exists, unless overwrite is set.
+ */
+export function writeDocPages(
+  workspaceId: string,
+  docId: string,
+  pages: DocPage[],
+  dir: string,
+  overwrite = false,
+): Array<{ file: string; title: string; chars: number }> {
+  const files = flattenPages(pages).map((placed) => ({ placed, file: path.join(dir, pageFileName(placed)) }));
+  const existing = files.filter((entry) => pathExists(entry.file)).map((entry) => entry.file);
+  if (existing.length && !overwrite) {
+    throw new ValueError(`${existing.join(", ")} already ${existing.length === 1 ? "exists" : "exist"}. Pass --force to overwrite.`);
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  return files.map(({ placed, file }) => {
+    const front: Array<[string, string]> = [["clickup-page", buildPageUrl(workspaceId, docId, placed.page.id)]];
+    if (placed.page.subTitle) front.push(["subtitle", placed.page.subTitle]);
+    const markdown = buildMarkdownFile(front, placed.page.name, placed.page.content);
+    fs.writeFileSync(file, markdown, "utf8");
+    return { file, title: placed.page.name, chars: pyLen(markdown) };
+  });
 }
 
 /** Fetch a task with its Markdown description. */
@@ -171,28 +207,38 @@ const OUTPUT_OPTIONS = {
   force: { type: "boolean" },
 } as const;
 
-const PAGE_USAGE = "usage: clickup-pull-page [-h] [-o FILE] [--force] PAGE_URL\n";
+const PAGE_USAGE = "usage: clickup-pull-page [-h] [-o FILE] [--force] [--page NAME | --dir DIR] PAGE_OR_DOC_URL\n";
 
 export const PAGE_CLI: CliSpec = {
   prog: "clickup-pull-page",
   usage: PAGE_USAGE,
   help: `${PAGE_USAGE}
 Save a ClickUp Doc page as Markdown that clickup-update-page can push back.
+Given a Doc URL instead, list its pages, pull one by name, or pull them all.
 
 positional arguments:
-  PAGE_URL              ClickUp Doc page URL
+  PAGE_OR_DOC_URL       ClickUp Doc page URL, or Doc URL
 
 options:
   -h, --help            show this help message and exit
-  -o, --output FILE     Write to FILE instead of standard output
-  --force               Overwrite FILE if it already exists
+  -o, --output FILE     Write the page to FILE instead of standard output
+  --force               Overwrite files that already exist
+  --page NAME           With a Doc URL: pull the page with this name (or
+                        "Parent / Child" path)
+  --dir DIR             With a Doc URL: write every page to DIR, one file per
+                        page (01-intro.md, 02-setup.md, 02-01-install.md)
+
+With a Doc URL and neither --page nor --dir, the page tree is listed.
 
 examples:
   clickup-pull-page 'https://app.clickup.com/123/v/dc/abc/xyz' -o notes.md
   clickup-pull-page 'https://app.clickup.com/123/v/dc/abc/xyz' > notes.md
+  clickup-pull-page 'https://app.clickup.com/123/v/dc/abc'
+  clickup-pull-page 'https://app.clickup.com/123/v/dc/abc' --page Setup -o setup.md
+  clickup-pull-page 'https://app.clickup.com/123/v/dc/abc' --dir handbook/
 `,
   maxPositionals: 1,
-  options: { ...OUTPUT_OPTIONS },
+  options: { ...OUTPUT_OPTIONS, page: { type: "string" }, dir: { type: "string" } },
 };
 
 const TASK_USAGE = "usage: clickup-pull-task [-h] [--team-id ID] [-o FILE] [--force] [TASK_OR_URL]\n";
@@ -265,8 +311,8 @@ async function guarded(io: Output, action: () => Promise<number>): Promise<numbe
 export async function runPullPage(argv: readonly string[], io: Output = processOutput): Promise<number> {
   const parsed = parseCli(PAGE_CLI, argv, io);
   if (typeof parsed === "number") return parsed;
-  const pageUrl = parsed.positionals[0];
-  if (!pageUrl) {
+  const target = parsed.positionals[0];
+  if (!target) {
     io.stdout(PAGE_CLI.help);
     return 0;
   }
@@ -275,9 +321,41 @@ export async function runPullPage(argv: readonly string[], io: Output = processO
     printMissingTokenHelp(io);
     return 1;
   }
-  return guarded(io, async () =>
-    emit(await pullPage(pageUrl, apiToken), stringOption(parsed, "output"), flagOption(parsed, "force"), io),
-  );
+  const output = stringOption(parsed, "output");
+  const force = flagOption(parsed, "force");
+  const pageName = stringOption(parsed, "page");
+  const dir = stringOption(parsed, "dir");
+  return guarded(io, async () => {
+    if (isPageUrl(target)) {
+      if (pageName || dir) throw new ValueError("This URL already names a page; --page and --dir need a Doc URL.");
+      return emit(await pullPage(target, apiToken), output, force, io);
+    }
+    const [workspaceId, docId] = parseDocUrl(target);
+    if (pageName && dir) throw new ValueError("--page pulls one page and --dir pulls them all; use one of them.");
+    if (pageName) {
+      const page = findPageByName(await getDocPages(workspaceId, docId, apiToken), pageName);
+      return emit(await pullPage(buildPageUrl(workspaceId, docId, page.id), apiToken), output, force, io);
+    }
+    if (dir) {
+      if (output) throw new ValueError("--output writes one page; with --dir every page is written to DIR.");
+      const written = writeDocPages(workspaceId, docId, await getDocPages(workspaceId, docId, apiToken, { content: true }), dir, force);
+      for (const entry of written) info(io, `Wrote  : ${pyResolve(entry.file)} (${formatThousands(entry.chars)} chars)`);
+      info(io, `Pulled : ${written.length} ${written.length === 1 ? "page" : "pages"} into ${pyResolve(dir)}`);
+      return 0;
+    }
+    if (output) throw new ValueError("A Doc URL needs --page NAME to pull one page, or --dir DIR to pull every page.");
+    io.stdout(renderPageTree(workspaceId, docId, await getDocPages(workspaceId, docId, apiToken)));
+    return 0;
+  });
+}
+
+function isPageUrl(url: string): boolean {
+  try {
+    parsePageUrl(url);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** clickup-pull-task */
