@@ -107,9 +107,16 @@ export function slugify(name: string): string {
   return slug || "page";
 }
 
-/** File name for a page: its tree position ("02-01") then a slug, so files sort in Doc order. */
+/**
+ * File name for a page: its tree position then a slug, so files sort in Doc
+ * order. A page with subpages gets a "00" slot (02-00-setup.md) so it sorts
+ * before them (02-01-install.md); a bare slug would sort after, as letters
+ * come after digits.
+ */
 export function pageFileName(placed: PlacedPage): string {
-  return `${placed.position.map((index) => String(index).padStart(2, "0")).join("-")}-${slugify(placed.page.name)}.md`;
+  const position = placed.position.map((index) => String(index).padStart(2, "0"));
+  if (placed.page.pages.length) position.push("00");
+  return `${position.join("-")}-${slugify(placed.page.name)}.md`;
 }
 
 /** Parent types the Create Doc endpoint accepts. */

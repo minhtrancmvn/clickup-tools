@@ -214,7 +214,7 @@ clickup-pull-page 'https://app.clickup.com/123/v/dc/doc-id' --page 'Setup / Inst
 clickup-pull-page 'https://app.clickup.com/123/v/dc/doc-id' --dir handbook/          # every page, one file each
 ```
 
-`--page` matches a page name, or a `Parent / Child` path when names repeat; an ambiguous name fails and lists the matching paths. `--dir` writes `01-intro.md`, `02-setup.md`, `02-01-install.md` and so on, each with its own `clickup-page` front matter, and refuses to replace existing files without `--force`.
+`--page` matches a page name, or a `Parent / Child` path when names repeat; an ambiguous name fails and lists the matching paths. `--dir` writes `01-intro.md`, `02-00-setup.md`, `02-01-install.md` and so on, each with its own `clickup-page` front matter, and refuses to replace existing files without `--force`.
 
 A pulled page has `clickup-page` (and `subtitle`) front matter, the page name as a `# heading`, then the content. A pulled task has `clickup-task-id` (plus `clickup-team-id` for custom IDs), `outcome`, `task_type` (unless it is the default `Task`), `status`, `priority`, `points` and `time_estimate`, the task name as a `# heading`, then the Markdown description and one `## Checklist: Name` section per checklist. Start and due dates are left out because ClickUp doesn't report whether they include a time, so pushing them back could change them. An existing file is never replaced unless you pass `--force`.
 
@@ -236,9 +236,10 @@ Supported: `**bold**`, `*italic*`, `` `code` ``, `[links](https://...)`, bullete
 ```sh
 clickup-comment IIHF-523 --text 'Please review' --assignee 183          # assign a new comment
 clickup-comment --edit 90160123456789 --text 'Fixed in v2' --resolve   # or --unresolve
+clickup-comment --edit 90160123456789 --resolve                        # keep the text
 ```
 
-`--assignee USER_ID` assigns the comment. With `--edit`, `--resolve` / `--unresolve` also change whether the comment is resolved. ClickUp has no way to read one comment's current state, so these are sent only when you pass them; an edit without them keeps the comment's resolved state and assignee.
+`--assignee USER_ID` assigns the comment. With `--edit`, `--resolve` / `--unresolve` also change whether the comment is resolved. ClickUp has no way to read one comment's current state, so these are sent only when you pass them; an edit without them keeps the comment's resolved state and assignee. Without `--text` or `--file`, an edit changes only the resolved state or assignee and keeps the text.
 
 ### `clickup-move-task`
 

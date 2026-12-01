@@ -153,11 +153,6 @@ export async function createTaskComment(
   return isDict(created) && created.id !== undefined && created.id !== null ? String(created.id) : "";
 }
 
-/** Plain-text form of comment runs. */
-export function commentPlainText(comment: CommentBlock[]): string {
-  return comment.map((block) => block.text).join("").replace(/\s+$/, "");
-}
-
 /** Optional state changes sent with a comment edit. */
 export interface CommentChanges {
   /** Mark the comment resolved (true) or unresolved (false); left as is when undefined. */
@@ -167,19 +162,22 @@ export interface CommentChanges {
 }
 
 /**
- * Replace the content of an existing comment or reply. ClickUp documents only
- * comment_text for this endpoint, so the plain text is sent alongside the
- * rich-text runs. The documented `resolved` and `assignee` fields are sent only
- * when asked for: there is no endpoint to read one comment's current state, and
- * guessing would unresolve or unassign it.
+ * Edit a comment or reply: replace its content with rich-text runs, and/or
+ * change whether it is resolved or who it is assigned to. Only the parts given
+ * are sent, and ClickUp keeps the rest (checked against the live API: a body
+ * with only `resolved` keeps the text). The content goes as `comment` alone:
+ * sending `comment_text` as well makes ClickUp append it, duplicating the text.
+ * `resolved` and `assignee` are never guessed, as there is no endpoint to read
+ * one comment's current state.
  */
 export async function updateComment(
   commentId: string,
-  comment: CommentBlock[],
+  comment: CommentBlock[] | null,
   apiToken: string,
   changes: CommentChanges = {},
 ): Promise<void> {
-  const payload: Record<string, unknown> = { comment_text: commentPlainText(comment), comment };
+  const payload: Record<string, unknown> = {};
+  if (comment) payload.comment = comment;
   if (changes.resolved !== undefined) payload.resolved = changes.resolved;
   if (changes.assignee !== undefined) payload.assignee = changes.assignee;
   await httpRequest(`https://api.clickup.com/api/v2/comment/${commentId}`, {
@@ -232,6 +230,8 @@ options:
                         of posting a new one (no task needed)
   --resolve             With --edit: also mark the comment resolved
   --unresolve           With --edit: also mark the comment unresolved
+                        (--resolve, --unresolve and --assignee work without
+                        --text/--file, keeping the comment's text)
 
 Supported formatting: **bold**, *italic*, \`code\`, [links](https://...),
 bulleted, numbered and - [ ] checklist items (indent to nest), and code
@@ -246,6 +246,7 @@ examples:
   clickup-comment --file update.md     # task from the file's clickup-task-id
   clickup-comment --edit 90160123456789 --text 'Deployed to **production**'
   clickup-comment --edit 90160123456789 --text 'Fixed in v2' --resolve
+  clickup-comment --edit 90160123456789 --resolve
 `,
   maxPositionals: 1,
   options: {
@@ -286,7 +287,9 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
 
   const file = stringOption(parsed, "file");
   const text = stringOption(parsed, "text");
-  if (!file && !text) {
+  const editId = parsed.values.edit;
+  const stateOnly = typeof editId === "string" && !file && !text && ["resolve", "unresolve", "assignee"].some((name) => parsed.values[name] !== undefined);
+  if (!file && !text && !stateOnly) {
     io.stdout(CLI.help);
     return 0;
   }
@@ -307,17 +310,21 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
       fileTask = (metadata["clickup-task-id"] ?? "").trim();
       fileTeam = (metadata["clickup-team-id"] ?? "").trim();
     }
-    if (!markdown.trim()) throw new ValueError("The comment is empty.");
+    if (!stateOnly && !markdown.trim()) throw new ValueError("The comment is empty.");
     const assigneeValue = stringOption(parsed, "assignee");
     const assignee = assigneeValue ? parseUserId(assigneeValue) : undefined;
 
-    const editId = parsed.values.edit;
     if (typeof editId === "string") {
       const commentId = parseCommentId(editId);
       const resolved = flagOption(parsed, "resolve") ? true : flagOption(parsed, "unresolve") ? false : undefined;
       info(io, `Target : comment=${commentId}`);
-      await updateComment(commentId, markdownToComment(markdown), apiToken, { resolved, assignee });
-      const notes = [resolved === undefined ? "" : resolved ? "resolved" : "unresolved", assignee === undefined ? "" : `assigned to ${assignee}`];
+      // Without new text only the state changes, and the content is kept.
+      await updateComment(commentId, stateOnly ? null : markdownToComment(markdown), apiToken, { resolved, assignee });
+      const notes = [
+        stateOnly ? "text kept" : "",
+        resolved === undefined ? "" : resolved ? "resolved" : "unresolved",
+        assignee === undefined ? "" : `assigned to ${assignee}`,
+      ];
       const suffix = notes.filter(Boolean).join(", ");
       ok(io, `Comment ${commentId} updated${suffix ? ` (${suffix})` : ""}`);
       return 0;

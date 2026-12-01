@@ -101,7 +101,7 @@ export function renderPageTree(workspaceId: string, docId: string, pages: DocPag
 
 /**
  * Write every page of a Doc into `dir`, one file per page named by its position
- * and name (01-intro.md, 02-setup.md, 02-01-install.md). Refuses before
+ * and name (01-intro.md, 02-00-setup.md, 02-01-install.md). Refuses before
  * writing anything when a file exists, unless overwrite is set.
  */
 export function writeDocPages(
@@ -226,7 +226,7 @@ options:
   --page NAME           With a Doc URL: pull the page with this name (or
                         "Parent / Child" path)
   --dir DIR             With a Doc URL: write every page to DIR, one file per
-                        page (01-intro.md, 02-setup.md, 02-01-install.md)
+                        page (01-intro.md, 02-00-setup.md, 02-01-install.md)
 
 With a Doc URL and neither --page nor --dir, the page tree is listed.
 

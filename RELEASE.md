@@ -17,13 +17,17 @@ Expected to ship as 0.4.0.
 - `clickup-pull-page` and `pull_clickup_page` accept a Doc URL: list the page tree, pull a page by name with `--page` / `page_name`, or write every page to a directory with `--dir` / `dir_path`.
 - `clickup-find-docs` and the `find_clickup_docs` MCP tool find Docs by name.
 - `clickup-location` front matter makes `clickup-update-page` create a new Doc in a Space, Folder or List.
-- `clickup-comment --edit` takes `--resolve` / `--unresolve` and `--assignee`; posting takes `--assignee`. The MCP comment tools gain `resolved` and `assignee`.
+- `clickup-comment --edit` takes `--resolve` / `--unresolve` and `--assignee`, with or without new text; posting takes `--assignee`. The MCP comment tools gain `resolved` and `assignee`.
 - `read_clickup_task` and `clickup-read-task` return `task_type`, `group_assignees`, `watchers`, `locations`, `archived`, `date_done` and `top_level_parent`.
 
 ### Changed
 
 - Comment text from `read_clickup_task` and `clickup-read-task` is Markdown rebuilt from ClickUp's rich text, so links, code, lists, @mentions and emoji survive and the text can be edited and posted back with `edit_clickup_comment`.
 - Help text and docs use neutral example task IDs.
+
+### Fixed
+
+- Editing a comment (`edit_clickup_comment`, `clickup-comment --edit`) no longer duplicates its text. The edit sent `comment_text` along with the rich text, and ClickUp appended it as an extra plain-text copy.
 
 ## 0.3.0 - 2026-11-13
 

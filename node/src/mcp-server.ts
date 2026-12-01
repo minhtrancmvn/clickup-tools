@@ -270,7 +270,7 @@ Pass the Markdown as text, or file_path for a Markdown file (its front matter is
 
 const EDIT_COMMENT_DESCRIPTION = `Replace the content of an existing ClickUp task comment or threaded reply with Markdown.
 
-comment_id is the numeric ID that add_clickup_comment reports when posting, or the "id" of a comment or reply returned by read_clickup_task with include_comments=true (include_replies=true for replies); that comment's "text" is already Markdown, so it can be edited and sent back. Pass the new Markdown as text, or file_path for a Markdown file (its front matter is not posted). The whole comment is replaced, using the same formatting as add_clickup_comment. Set resolved=true or false to also resolve or reopen the comment, and assignee to assign it; leave them out to keep the comment's current state.`;
+comment_id is the numeric ID that add_clickup_comment reports when posting, or the "id" of a comment or reply returned by read_clickup_task with include_comments=true (include_replies=true for replies); that comment's "text" is already Markdown, so it can be edited and sent back. Pass the new Markdown as text, or file_path for a Markdown file (its front matter is not posted). The whole comment is replaced, using the same formatting as add_clickup_comment. Set resolved=true or false to also resolve or reopen the comment, and assignee to assign it; leave them out to keep the comment's current state. To only resolve, reopen or assign a comment, pass resolved and/or assignee without text or file_path: the comment's text is kept.`;
 
 const MOVE_TASK_DESCRIPTION = `Move a ClickUp task to a new home List.
 
@@ -280,7 +280,7 @@ const PULL_PAGE_DESCRIPTION =`Save a ClickUp Doc page as Markdown that update_cl
 
 The result starts with clickup-page front matter (and subtitle when the page has one), then the page name as a # heading, then the page content. With file_path, the Markdown is written to that file (refused if it exists unless overwrite=true) and the tool reports the path; without file_path, the Markdown is returned. Edit the file and call update_clickup_page with it to push changes.
 
-page_url can also be a Doc URL (https://app.clickup.com/<workspace>/v/dc/<doc>, e.g. from find_clickup_docs). Then: with neither page_name nor dir_path, the page tree is returned (one line per page with its URL); with page_name, that page is pulled (match by name, or "Parent / Child" path when names repeat); with dir_path, every page is written to that directory as its own file (01-intro.md, 02-setup.md, 02-01-install.md), each ready for update_clickup_page.`;
+page_url can also be a Doc URL (https://app.clickup.com/<workspace>/v/dc/<doc>, e.g. from find_clickup_docs). Then: with neither page_name nor dir_path, the page tree is returned (one line per page with its URL); with page_name, that page is pulled (match by name, or "Parent / Child" path when names repeat); with dir_path, every page is written to that directory as its own file (01-intro.md, 02-00-setup.md, 02-01-install.md), each ready for update_clickup_page.`;
 
 const FIND_DOCS_DESCRIPTION = `Find ClickUp Docs whose name contains the given text (all Docs when name is empty).
 
@@ -432,7 +432,7 @@ export function createServer(overrides: Partial<ToolRunners> = {}): McpServer {
       description: EDIT_COMMENT_DESCRIPTION,
       inputSchema: {
         comment_id: z.string().describe("Numeric ID of the comment or reply to edit."),
-        text: z.string().default("").describe("New Markdown content. Use either text or file_path."),
+        text: z.string().default("").describe("New Markdown content. Use either text or file_path; omit both to keep the text and change only resolved/assignee."),
         file_path: z.string().default("").describe("Markdown file with the new content (front matter is not posted). Use either text or file_path."),
         resolved: z.boolean().optional().describe("true resolves the comment, false reopens it; omit to leave it as is."),
         assignee: z.string().default("").describe("Optional ClickUp user ID (digits) to assign the comment to; omit to leave it as is."),
