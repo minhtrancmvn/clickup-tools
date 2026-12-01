@@ -6,7 +6,9 @@ Each pull request adds its changes under **Unreleased**. Merging to `main` publi
 
 ## Unreleased
 
-Expected to ship as 0.4.0.
+Nothing yet.
+
+## 0.4.0 - 2026-12-01
 
 ### Added
 
