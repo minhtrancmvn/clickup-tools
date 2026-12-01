@@ -30,6 +30,7 @@ import {
   type CliSpec,
   type Output,
 } from "./common.js";
+import { commentToMarkdown } from "./comment-markdown.js";
 import { getApiToken, getEnvValue } from "./env.js";
 import {
   DEFAULT_OUTCOME_FIELD_ID,
@@ -656,17 +657,14 @@ export async function attachReplies(comments: Comment[], apiToken: string): Prom
   return withReplies;
 }
 
-/** Extract plain comment text, falling back to rich-text fragments. */
+/**
+ * Extract comment text as Markdown from the rich-text runs (links, code,
+ * lists, mentions survive), falling back to the plain comment_text.
+ */
 export function extractCommentText(record: Json): string {
-  const plainText = stringValue(record.comment_text);
-  if (plainText) return plainText;
-
-  if (!Array.isArray(record.comment)) return "";
-  return record.comment
-    .filter(isDict)
-    .map((fragment) => (typeof fragment.text === "string" ? fragment.text : stringValue(fragment.text)))
-    .join("")
-    .trim();
+  // Drop leading blank lines only: the first line may be an indented list item.
+  const markdown = Array.isArray(record.comment) ? commentToMarkdown(record.comment).replace(/^(?:[ \t]*\n)+/, "") : "";
+  return markdown.trim() ? markdown : stringValue(record.comment_text);
 }
 
 /**
@@ -878,9 +876,9 @@ export function renderTaskDetails(details: TaskDetails): string {
       for (const comment of details.comments) {
         const resolved = comment.resolved ? "  [resolved]" : "";
         const replies = comment.replyCount ? `  [${comment.replyCount} ${comment.replyCount === 1 ? "reply" : "replies"}]` : "";
-        lines.push(`  - ${comment.date}  ${comment.user}  ${comment.text}${resolved}${replies}`);
+        lines.push(`  - ${comment.date}  ${comment.user}  ${indentContinuation(comment.text, "    ")}${resolved}${replies}`);
         for (const reply of comment.replies) {
-          lines.push(`      > ${reply.date}  ${reply.user}  ${reply.text}`);
+          lines.push(`      > ${reply.date}  ${reply.user}  ${indentContinuation(reply.text, "        ")}`);
         }
         if (comment.repliesNote) lines.push(`      > Replies ${comment.repliesNote.toLowerCase()}`);
       }
@@ -889,6 +887,11 @@ export function renderTaskDetails(details: TaskDetails): string {
     }
   }
   return lines.join("\n");
+}
+
+/** Indent every line after the first, so multi-line Markdown stays under its list entry. */
+function indentContinuation(text: string, pad: string): string {
+  return text.split("\n").join(`\n${pad}`);
 }
 
 /** Render parent-linked items without losing or repeating malformed links. */
