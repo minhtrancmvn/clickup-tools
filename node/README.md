@@ -128,6 +128,8 @@ clickup-update-page notes.md --allow-local-media
 
 Supported URLs are `https://app.clickup.com/{workspace_id}/v/dc/{doc_id}/{page_id}` and `https://app.clickup.com/{workspace_id}/docs/{doc_id}/{page_id}`. With a `clickup-page` front matter field, only the file path is needed. The first `# Heading` line becomes the page title and is removed from the body, and a `subtitle` front matter field sets the page subtitle.
 
+A `status` front matter field sets whether the page is archived: `archived` archives it, and `active` (or `enabled`) unarchives it. An unarchived page goes back to its old place in the page tree. Without `status`, the page is left as it is. Any other value is refused before anything is sent. ClickUp's API reference does not list this `archived` field, but the Edit Page endpoint accepts it.
+
 To create a new page, use `clickup-doc: <Doc URL>` instead of `clickup-page` (add `clickup-parent-page: <page ID or URL>` for a sub-page). The file needs a `# Page name` heading; after the page is created, its `clickup-page` URL is written back into the front matter, so the next run updates it.
 
 To create a new Doc, use `clickup-location:` with a Space, Folder or List URL (or `space:ID`, `folder:ID`, `list:ID`, or `workspace`) and neither `clickup-doc` nor `clickup-page`. The `# heading` names the Doc and its first page. `clickup-doc` is written back as soon as the Doc exists and `clickup-page` once the page does, so a re-run after a failure adds the page to the same Doc instead of creating another.
@@ -216,7 +218,7 @@ clickup-pull-page 'https://app.clickup.com/123/v/dc/doc-id' --dir handbook/     
 
 `--page` matches a page name, or a `Parent / Child` path when names repeat; an ambiguous name fails and lists the matching paths. `--dir` writes `01-intro.md`, `02-00-setup.md`, `02-01-install.md` and so on, each with its own `clickup-page` front matter, and refuses to replace existing files without `--force`.
 
-A pulled page has `clickup-page` (and `subtitle`) front matter, the page name as a `# heading`, then the content. A pulled task has `clickup-task-id` (plus `clickup-team-id` for custom IDs), `outcome`, `task_type` (unless it is the default `Task`), `status`, `priority`, `points` and `time_estimate`, the task name as a `# heading`, then the Markdown description and one `## Checklist: Name` section per checklist. Start and due dates are left out because ClickUp doesn't report whether they include a time, so pushing them back could change them. An existing file is never replaced unless you pass `--force`.
+A pulled page has `clickup-page`, `subtitle` (when set) and `status` front matter, the page name as a `# heading`, then the content. `status` is the page's own state on ClickUp: `active` or `archived`. A deleted page (in ClickUp's trash) is refused when pulled by URL and skipped by `--dir`. Pushing the file back with `clickup-update-page` applies it, so a file pulled before someone archived the page unarchives it again. ClickUp leaves archived pages out of a Doc's page tree, so `--page` and `--dir` don't find them; pull an archived page by its page URL. A pulled task has `clickup-task-id` (plus `clickup-team-id` for custom IDs), `outcome`, `task_type` (unless it is the default `Task`), `status`, `priority`, `points` and `time_estimate`, the task name as a `# heading`, then the Markdown description and one `## Checklist: Name` section per checklist. Start and due dates are left out because ClickUp doesn't report whether they include a time, so pushing them back could change them. An existing file is never replaced unless you pass `--force`.
 
 ### `clickup-comment`
 
@@ -331,7 +333,7 @@ due_date: 2026-11-25 17:00
 ---
 ```
 
-`clickup-page`, `clickup-doc`, `clickup-parent-page`, `clickup-location` and `subtitle` are read by `clickup-update-page`; `clickup-doc` only applies when `clickup-page` is missing, and `clickup-location` only when both are. `clickup-list` and `clickup-parent-task` only apply when `clickup-task-id` is missing, and so do the create-only keys `tags`, `links_to`, `group_assignees`, `field.<name>` and `check_required_custom_fields`. The other keys are read by `clickup-update-task`: `outcome` sets the task's `Outcome` custom field, `time_estimate_by_user` sets per-assignee estimates, and `status`, `priority`, `points`, `time_estimate`, `task_type`, `start_date` and `due_date` set those task fields.
+`clickup-page`, `clickup-doc`, `clickup-parent-page`, `clickup-location` and `subtitle` are read by `clickup-update-page`; `clickup-doc` only applies when `clickup-page` is missing, and `clickup-location` only when both are. In a page file, `status` (`active` or `archived`) archives or unarchives the page. `clickup-list` and `clickup-parent-task` only apply when `clickup-task-id` is missing, and so do the create-only keys `tags`, `links_to`, `group_assignees`, `field.<name>` and `check_required_custom_fields`. The other keys are read by `clickup-update-task`: `outcome` sets the task's `Outcome` custom field, `time_estimate_by_user` sets per-assignee estimates, and `status`, `priority`, `points`, `time_estimate`, `task_type`, `start_date` and `due_date` set those task fields.
 
 All requests honour ClickUp's rate limit: when ClickUp answers HTTP 429, the tools wait for the reset time it reports (up to a minute) and retry, at most twice.
 

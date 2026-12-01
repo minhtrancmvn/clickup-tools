@@ -30,7 +30,14 @@ const PAGES = [
 ];
 
 const tree = (pages: typeof PAGES): DocPage[] =>
-  pages.map((page) => ({ id: page.id, name: page.name, subTitle: "", content: page.content, pages: tree(page.pages as typeof PAGES) }));
+  pages.map((page) => ({
+    id: page.id,
+    name: page.name,
+    subTitle: "",
+    content: page.content,
+    status: "active" as const,
+    pages: tree(page.pages as typeof PAGES),
+  }));
 
 describe("docs helpers", () => {
   it("flattens_finds_and_names_pages", () => {
@@ -39,7 +46,7 @@ describe("docs helpers", () => {
     expect(findPageByName(pages, "install").id).toBe("p21");
     expect(findPageByName(pages, "Setup / Notes").id).toBe("p22");
     expect(findPageByName(pages, "setup/install").id).toBe("p21");
-    expect(findPageByName([{ id: "q", name: "Q1/Q2", subTitle: "", content: "", pages: [] }], "q1/q2").id).toBe("q");
+    expect(findPageByName([{ id: "q", name: "Q1/Q2", subTitle: "", content: "", status: "active", pages: [] }], "q1/q2").id).toBe("q");
     expect(() => findPageByName(pages, "Notes")).toThrow("Several pages are named 'Notes': Setup / Notes, Notes.");
     expect(() => findPageByName(pages, "FAQ")).toThrow("No page named 'FAQ' in this Doc.");
     expect(flattenPages(pages).map(pageFileName)).toEqual(["01-intro.md", "02-00-setup.md", "02-01-install.md", "02-02-notes.md", "03-notes.md"]);
@@ -87,7 +94,7 @@ describe("pull-page with a Doc URL", () => {
     expect(await runPullPage([DOC_URL, "--page", "Setup / Install"], io)).toBe(0);
 
     expect(calls[1]!.url).toBe("https://api.clickup.com/api/v3/workspaces/9018/docs/doc1/pages/p21?content_format=text%2Fmd");
-    expect(io.out).toContain("clickup-page: https://app.clickup.com/9018/v/dc/doc1/p21\n---\n\n# Install\n\nnpm i\n");
+    expect(io.out).toContain("clickup-page: https://app.clickup.com/9018/v/dc/doc1/p21\nstatus: active\n---\n\n# Install\n\nnpm i\n");
   });
 
   it("writes_every_page_into_a_directory_and_refuses_to_overwrite", async () => {
@@ -98,11 +105,11 @@ describe("pull-page with a Doc URL", () => {
 
     expect(await runPullPage([DOC_URL, "--dir", dir], io)).toBe(0);
 
-    expect(calls[0]!.url).toBe("https://api.clickup.com/api/v3/workspaces/9018/docs/doc1/pages?max_page_depth=-1&content_format=text%2Fmd");
+    expect(describeCalls(calls)).toEqual(["GET https://api.clickup.com/api/v3/workspaces/9018/docs/doc1/pages?max_page_depth=-1&content_format=text%2Fmd"]);
     // Sorted file names follow Doc order: a parent before its subpages.
     expect(fs.readdirSync(dir).sort()).toEqual(["01-intro.md", "02-00-setup.md", "02-01-install.md", "02-02-notes.md", "03-notes.md"]);
     const [metadata, body] = parseFrontMatter(fs.readFileSync(path.join(dir, "02-00-setup.md"), "utf8"));
-    expect(metadata).toEqual({ "clickup-page": "https://app.clickup.com/9018/v/dc/doc1/p2", subtitle: "How to start" });
+    expect(metadata).toEqual({ "clickup-page": "https://app.clickup.com/9018/v/dc/doc1/p2", subtitle: "How to start", status: "active" });
     expect(body).toBe("\n# Setup\n\nSteps\n");
     expect(io.out).toContain("Pulled : 5 pages into");
 
@@ -110,6 +117,26 @@ describe("pull-page with a Doc URL", () => {
     expect(await runPullPage([DOC_URL, "--dir", dir], again)).toBe(1);
     expect(again.err).toContain("already exist. Pass --force to overwrite.");
     expect(await runPullPage([DOC_URL, "--dir", dir, "--force"], new BufferedOutput())).toBe(0);
+  });
+
+  it("writes_each_page_status_and_skips_deleted_pages", async () => {
+    vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
+    stubFetch(() =>
+      jsonResponse([
+        { id: "p1", name: "Live", content: "a\n", archived: false, deleted: false, pages: [] },
+        { id: "p2", name: "Old", content: "b\n", archived: true, pages: [{ id: "p21", name: "Gone", content: "c\n", archived: true, deleted: true, pages: [] }] },
+      ]),
+    );
+    const dir = path.join(tempDir(), "doc");
+
+    expect(await runPullPage([DOC_URL, "--dir", dir], new BufferedOutput())).toBe(0);
+
+    const statuses = fs
+      .readdirSync(dir)
+      .sort()
+      .map((file) => `${file}=${parseFrontMatter(fs.readFileSync(path.join(dir, file), "utf8"))[0].status}`);
+    // "Gone" is deleted, so "Old" has no subpages left and needs no 00 slot.
+    expect(statuses).toEqual(["01-live.md=active", "02-old.md=archived"]);
   });
 
   it("rejects_option_mixes_before_any_request", async () => {

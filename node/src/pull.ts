@@ -43,7 +43,7 @@ import {
   resolveDestination,
   stringValue,
 } from "./read-task.js";
-import { findPageByName, flattenPages, getDocPages, pageFileName, type DocPage } from "./docs.js";
+import { findPageByName, flattenPages, getDocPages, isDeletedPage, pageFileName, pageStatus, type DocPage } from "./docs.js";
 import { buildPageUrl, getPage, parseDocUrl, parsePageUrl } from "./update-page.js";
 import { DEFAULT_OUTCOME_FIELD_ID, isCustomTaskId, type TaskDestination } from "./update-task.js";
 
@@ -78,15 +78,20 @@ export function formatEstimate(ms: number): string {
   return [hours ? `${hours}h` : "", minutes ? `${minutes}m` : ""].filter(Boolean).join(" ");
 }
 
-/** Fetch a Doc page as Markdown with clickup-page (and subtitle) front matter. */
+/**
+ * Fetch a Doc page as Markdown with clickup-page, subtitle (when set) and
+ * status (active or archived) front matter. Refuses a deleted page.
+ */
 export async function pullPage(pageUrl: string, apiToken: string): Promise<PulledDocument> {
   const [workspaceId, docId, pageId] = parsePageUrl(pageUrl);
   const page = await getPage(workspaceId, docId, pageId, apiToken, "text/md");
+  if (isDeletedPage(page)) throw new ValueError("This page is deleted on ClickUp (in the trash). Restore it in ClickUp, then pull it again.");
   const record: Json = isDict(page) ? page : {};
   const title = stringValue(record.name) || "Untitled";
   const front: Array<[string, string]> = [["clickup-page", buildPageUrl(workspaceId, docId, pageId)]];
   const subtitle = stringValue(record.sub_title);
   if (subtitle) front.push(["subtitle", subtitle]);
+  front.push(["status", pageStatus(record)]);
   const content = typeof record.content === "string" ? record.content : "";
   return { markdown: buildMarkdownFile(front, title, content), title, notes: [] };
 }
@@ -120,6 +125,7 @@ export function writeDocPages(
   return files.map(({ placed, file }) => {
     const front: Array<[string, string]> = [["clickup-page", buildPageUrl(workspaceId, docId, placed.page.id)]];
     if (placed.page.subTitle) front.push(["subtitle", placed.page.subTitle]);
+    front.push(["status", placed.page.status]);
     const markdown = buildMarkdownFile(front, placed.page.name, placed.page.content);
     fs.writeFileSync(file, markdown, "utf8");
     return { file, title: placed.page.name, chars: pyLen(markdown) };

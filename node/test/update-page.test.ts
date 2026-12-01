@@ -257,3 +257,73 @@ describe("TypeScript port behaviour", () => {
     expect(io.out).toMatch(/^usage: clickup-update-page/);
   });
 });
+
+describe("update-page: status front matter", () => {
+  const PAGE = "https://app.clickup.com/123/v/dc/doc-1/page-2";
+
+  function pageFile(front: string): string {
+    const markdown = path.join(tempDir(), "page.md");
+    fs.writeFileSync(markdown, `---\nclickup-page: ${PAGE}\n${front}---\n# Spec\n\nBody\n`);
+    return markdown;
+  }
+
+  it("sends_archived_for_each_status_and_nothing_without_one", async () => {
+    vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
+    for (const [front, archived] of [
+      ["status: archived\n", true],
+      ["status: Archived\n", true],
+      ["status: active\n", false],
+      ["status: enabled\n", false],
+      ["status: ''\n", undefined],
+      ["", undefined],
+    ] as const) {
+      const calls = stubFetch(() => new Response(""));
+      const io = new BufferedOutput();
+
+      expect(await run([pageFile(front), "--no-open", "--no-rich-links", "--append"], io)).toBe(0);
+
+      expect(calls).toHaveLength(1);
+      expect(bodyJson(calls[0]!)).toEqual({
+        content: "Body\n",
+        content_format: "text/md",
+        content_edit_mode: "append",
+        name: "Spec",
+        ...(archived === undefined ? {} : { archived }),
+      });
+      if (archived === undefined) expect(io.out).not.toContain("Status :");
+      else expect(io.out).toContain(`Status : ${archived ? "archived" : "active"}`);
+    }
+  });
+
+  it("refuses_other_statuses_before_any_request", async () => {
+    vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
+    for (const [front, message] of [
+      ["status: deleted\n", "Unknown page status 'deleted'. Use active (or enabled) or archived."],
+      ["status: in progress\n", "Unknown page status 'in progress'"],
+    ] as const) {
+      const calls = stubFetch(() => new Response(""));
+      const io = new BufferedOutput();
+
+      expect(await run([pageFile(front), "--no-open"], io)).toBe(1);
+
+      expect(io.err).toContain(message);
+      expect(calls).toHaveLength(0);
+    }
+  });
+
+  it("archives_a_new_page_after_creating_it", async () => {
+    vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
+    const markdown = path.join(tempDir(), "new.md");
+    fs.writeFileSync(markdown, "---\nclickup-doc: https://app.clickup.com/123/v/dc/doc-1\nstatus: archived\n---\n# New\n\nBody\n");
+    const calls = stubFetch((call) => (call.method === "POST" ? jsonResponse({ id: "p-new" }, 201) : new Response("")));
+
+    expect(await run([markdown, "--no-open", "--no-rich-links"], new BufferedOutput())).toBe(0);
+
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      "POST https://api.clickup.com/api/v3/workspaces/123/docs/doc-1/pages",
+      "PUT https://api.clickup.com/api/v3/workspaces/123/docs/doc-1/pages/p-new",
+    ]);
+    expect(bodyJson(calls[0]!)).not.toHaveProperty("archived");
+    expect(bodyJson(calls[1]!)).toEqual({ content: "", content_format: "text/md", content_edit_mode: "append", archived: true });
+  });
+});

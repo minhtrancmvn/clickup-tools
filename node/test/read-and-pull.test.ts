@@ -202,7 +202,34 @@ describe("pull: pages", () => {
     expect(await runPullPage([`${PAGE_URL}?x=1`], io)).toBe(0);
 
     expect(calls[0]!.url).toBe("https://api.clickup.com/api/v3/workspaces/123/docs/doc-1/pages/page-2?content_format=text%2Fmd");
-    expect(io.out).toBe(`---\nclickup-page: ${PAGE_URL}\nsubtitle: Draft\n---\n\n# Spec\n\n## Intro\n\nHello\n`);
+    expect(io.out).toBe(`---\nclickup-page: ${PAGE_URL}\nsubtitle: Draft\nstatus: active\n---\n\n# Spec\n\n## Intro\n\nHello\n`);
+  });
+
+  it("writes_status_from_the_page_flags", async () => {
+    vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
+    const status = async (flags: Record<string, unknown>) => {
+      const calls = stubPage({ name: "Spec", content: "x", ...flags });
+      const io = new BufferedOutput();
+      expect(await runPullPage([PAGE_URL], io)).toBe(0);
+      expect(calls).toHaveLength(1);
+      return parseFrontMatter(io.out)[0].status;
+    };
+
+    expect(await status({})).toBe("active");
+    expect(await status({ archived: false, deleted: false })).toBe("active");
+    expect(await status({ archived: true })).toBe("archived");
+  });
+
+  it("refuses_a_deleted_page_without_writing", async () => {
+    vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
+    stubPage({ name: "Spec", content: "x", deleted: true });
+    const file = path.join(tempDir(), "spec.md");
+    const io = new BufferedOutput();
+
+    expect(await runPullPage([PAGE_URL, "-o", file], io)).toBe(1);
+
+    expect(io.err).toContain("This page is deleted on ClickUp (in the trash).");
+    expect(fs.existsSync(file)).toBe(false);
   });
 
   it("writes_a_file_refuses_to_overwrite_and_honours_force", async () => {
@@ -241,6 +268,7 @@ describe("pull: pages", () => {
       content_edit_mode: "replace",
       name: "Spec",
       sub_title: "Draft",
+      archived: false,
     });
   });
 });
@@ -336,7 +364,7 @@ describe("pull: MCP tools", () => {
     const result = await client.callTool({ name: "pull_clickup_page", arguments: { page_url: PAGE_URL } });
 
     const text = (result.content as { text: string }[])[0]!.text;
-    expect(text).toBe(`Success.\n---\nclickup-page: ${PAGE_URL}\n---\n\n# Spec\n\nBody`);
+    expect(text).toBe(`Success.\n---\nclickup-page: ${PAGE_URL}\nstatus: active\n---\n\n# Spec\n\nBody`);
     await client.close();
   });
 });

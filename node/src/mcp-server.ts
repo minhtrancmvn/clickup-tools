@@ -242,7 +242,7 @@ The markdown file must contain a frontmatter entry pointing at the page:
     clickup-page: https://app.clickup.com/<workspace>/v/dc/<doc>/<page>
     ---
 
-To create a new page instead, use clickup-doc: <Doc URL> (and optionally clickup-parent-page: <page ID or URL>) without clickup-page; the first # heading becomes the page name, and the new clickup-page URL is written back into the file. To create a new Doc, use clickup-location: <Space, Folder or List URL> (or space:<ID>, folder:<ID>, list:<ID>, workspace) without clickup-doc or clickup-page; the # heading names the Doc and its first page, and both clickup-doc and clickup-page are written back. A subtitle front matter field sets the page subtitle.
+To create a new page instead, use clickup-doc: <Doc URL> (and optionally clickup-parent-page: <page ID or URL>) without clickup-page; the first # heading becomes the page name, and the new clickup-page URL is written back into the file. To create a new Doc, use clickup-location: <Space, Folder or List URL> (or space:<ID>, folder:<ID>, list:<ID>, workspace) without clickup-doc or clickup-page; the # heading names the Doc and its first page, and both clickup-doc and clickup-page are written back. A subtitle front matter field sets the page subtitle. A status front matter field archives the page (status: archived) or unarchives it (status: active or enabled), and an unarchived page goes back to its old place in the page tree; without status the page is left as it is. Any other status value is refused before anything is sent.
 
 Files in a Doc page cannot be uploaded through the ClickUp API, so local images are refused unless allow_local_media=true; use hosted image URLs instead.
 
@@ -278,7 +278,7 @@ The task keeps its status when the new List has a status with the same name. Oth
 
 const PULL_PAGE_DESCRIPTION =`Save a ClickUp Doc page as Markdown that update_clickup_page can push back, or explore a whole Doc.
 
-The result starts with clickup-page front matter (and subtitle when the page has one), then the page name as a # heading, then the page content. With file_path, the Markdown is written to that file (refused if it exists unless overwrite=true) and the tool reports the path; without file_path, the Markdown is returned. Edit the file and call update_clickup_page with it to push changes.
+The result starts with clickup-page front matter (and subtitle when the page has one), then status (active or archived; update_clickup_page applies it back), then the page name as a # heading, then the page content. With file_path, the Markdown is written to that file (refused if it exists unless overwrite=true) and the tool reports the path; without file_path, the Markdown is returned. Edit the file and call update_clickup_page with it to push changes.
 
 page_url can also be a Doc URL (https://app.clickup.com/<workspace>/v/dc/<doc>, e.g. from find_clickup_docs). Then: with neither page_name nor dir_path, the page tree is returned (one line per page with its URL); with page_name, that page is pulled (match by name, or "Parent / Child" path when names repeat); with dir_path, every page is written to that directory as its own file (01-intro.md, 02-00-setup.md, 02-01-install.md), each ready for update_clickup_page.`;
 

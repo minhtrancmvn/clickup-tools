@@ -4,12 +4,43 @@ import { ValueError, httpRequest, isDict, parseJson, pyRepr, pyUrlencode } from 
 
 type Json = Record<string, unknown>;
 
-/** A page in a Doc, with its subpages. Content is "" when fetched from the page listing. */
+/** A page's `status` front matter value: active or archived. */
+export type PageStatus = "active" | "archived";
+
+/** The status of a page record from its archived flag. */
+export function pageStatus(record: unknown): PageStatus {
+  return isDict(record) && record.archived === true ? "archived" : "active";
+}
+
+/** Whether ClickUp reports a page record as deleted (in the trash). */
+export function isDeletedPage(record: unknown): boolean {
+  return isDict(record) && record.deleted === true;
+}
+
+/**
+ * The `archived` value to send for a `status` front matter value: false for
+ * active (or enabled), true for archived, null when status is empty. Throws
+ * ValueError for any other value.
+ */
+export function archivedFromStatus(value: string): boolean | null {
+  const status = value.trim().toLowerCase();
+  if (!status) return null;
+  if (status === "active" || status === "enabled") return false;
+  if (status === "archived") return true;
+  throw new ValueError(`Unknown page status ${pyRepr(value)}. Use active (or enabled) or archived.`);
+}
+
+/**
+ * A page in a Doc, with its subpages. Content is "" and status is always
+ * active when fetched from the page listing, which leaves both out. Deleted
+ * pages are left out of the tree.
+ */
 export interface DocPage {
   id: string;
   name: string;
   subTitle: string;
   content: string;
+  status: PageStatus;
   pages: DocPage[];
 }
 
@@ -32,11 +63,12 @@ export function buildDocUrl(workspaceId: string, docId: string): string {
 
 function toPages(value: unknown): DocPage[] {
   if (!Array.isArray(value)) return [];
-  return value.filter(isDict).map((page) => ({
+  return value.filter(isDict).filter((page) => !isDeletedPage(page)).map((page) => ({
     id: text(page.id),
     name: text(page.name) || "Untitled",
     subTitle: text(page.sub_title),
     content: typeof page.content === "string" ? page.content : "",
+    status: pageStatus(page),
     pages: toPages(page.pages),
   }));
 }
