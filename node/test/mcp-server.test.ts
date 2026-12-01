@@ -40,10 +40,10 @@ describe("argv builders (mirror mcp_server.py)", () => {
   });
 
   it("update_task_passes_overrides", () => {
-    expect(updateTaskArgv({ file_path: "/a.md", task_id: "OOLE-1", team_id: "9", no_rich_links: true })).toEqual([
+    expect(updateTaskArgv({ file_path: "/a.md", task_id: "IIHF-1", team_id: "9", no_rich_links: true })).toEqual([
       "/a.md",
       "--task-id",
-      "OOLE-1",
+      "IIHF-1",
       "--team-id",
       "9",
       "--no-rich-links",
@@ -51,7 +51,7 @@ describe("argv builders (mirror mcp_server.py)", () => {
   });
 
   it("read_task_only_sends_comment_limit_with_comments", () => {
-    expect(readTaskArgv({ task_id: "OOLE-1", comment_limit: 5 })).toEqual(["--json", "--task-id", "OOLE-1"]);
+    expect(readTaskArgv({ task_id: "IIHF-1", comment_limit: 5 })).toEqual(["--json", "--task-id", "IIHF-1"]);
     expect(readTaskArgv({ include_comments: true, comment_limit: 5 })).toEqual([
       "--json",
       "--include-comments",

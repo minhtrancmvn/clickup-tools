@@ -37,8 +37,8 @@ from clickup_tools.update_task import TaskDestination  # noqa: E402
 class ClickUpReadTaskTests(unittest.TestCase):
     def test_parse_task_identifier_from_url_with_team_id(self) -> None:
         self.assertEqual(
-            parse_task_identifier("https://app.clickup.com/t/1234567890/OOLE-523"),
-            ("OOLE-523", "1234567890"),
+            parse_task_identifier("https://app.clickup.com/t/1234567890/IIHF-523"),
+            ("IIHF-523", "1234567890"),
         )
 
     def test_parse_task_identifier_from_plain_id(self) -> None:
@@ -46,12 +46,12 @@ class ClickUpReadTaskTests(unittest.TestCase):
 
     def test_resolve_destination_uses_team_id_from_url_for_custom_id(self) -> None:
         with patch("clickup_tools.read_task.get_env_value", return_value=""):
-            destination = resolve_destination("https://app.clickup.com/t/1234567890/OOLE-523")
+            destination = resolve_destination("https://app.clickup.com/t/1234567890/IIHF-523")
 
         self.assertEqual(
             destination,
             TaskDestination(
-                task_id="OOLE-523",
+                task_id="IIHF-523",
                 team_id="1234567890",
                 custom_task_id=True,
             ),
@@ -60,7 +60,7 @@ class ClickUpReadTaskTests(unittest.TestCase):
     def test_resolve_destination_requires_team_id_for_custom_id(self) -> None:
         with patch("clickup_tools.read_task.get_env_value", return_value=""):
             with self.assertRaises(ValueError):
-                resolve_destination("OOLE-523")
+                resolve_destination("IIHF-523")
 
     def test_resolve_destination_supports_internal_task_id_without_team(self) -> None:
         with patch("clickup_tools.read_task.get_env_value", return_value=""):
@@ -248,7 +248,7 @@ class ClickUpReadTaskTests(unittest.TestCase):
 
     def test_get_task_comments_uses_custom_task_query_and_limit(self) -> None:
         destination = TaskDestination(
-            task_id="OOLE-523",
+            task_id="IIHF-523",
             team_id="1234567890",
             custom_task_id=True,
         )
@@ -264,7 +264,7 @@ class ClickUpReadTaskTests(unittest.TestCase):
 
         self.assertEqual(
             captured["url"],
-            "https://api.clickup.com/api/v2/task/OOLE-523/comment?custom_task_ids=true&team_id=1234567890",
+            "https://api.clickup.com/api/v2/task/IIHF-523/comment?custom_task_ids=true&team_id=1234567890",
         )
         self.assertEqual(captured["api_token"], "pk_test")
         self.assertEqual([comment["id"] for comment in comments], ["0", "1"])
@@ -377,14 +377,14 @@ class ClickUpReadTaskTests(unittest.TestCase):
             ],
         )
 
-        data = json.loads(render_task_json(details, url="https://app.clickup.com/t/9018/OOLE-1"))
+        data = json.loads(render_task_json(details, url="https://app.clickup.com/t/9018/IIHF-1"))
 
         self.assertEqual(data["title"], "Task Title")
         self.assertEqual(data["status"], "in progress")
         self.assertEqual(data["tracked_time"], "30m (1,800,000 ms)")
         self.assertEqual(data["tags"], ["bug"])
         self.assertEqual(data["outcome"], "Shipped")
-        self.assertEqual(data["url"], "https://app.clickup.com/t/9018/OOLE-1")
+        self.assertEqual(data["url"], "https://app.clickup.com/t/9018/IIHF-1")
         self.assertEqual(len(data["time_entries"]), 1)
         self.assertEqual(data["time_entries"][0]["user"], "Alice")
         self.assertEqual(data["time_entries"][0]["start_ms"], 1700000000000)
@@ -756,9 +756,9 @@ class ClickUpReadTaskTests(unittest.TestCase):
 
     def test_mcp_read_clickup_task_passes_args_to_runner(self) -> None:
         with patch("clickup_tools.mcp_server.run_read_task", return_value=0) as runner:
-            result = read_clickup_task("OOLE-523", "1234567890")
+            result = read_clickup_task("IIHF-523", "1234567890")
 
-        runner.assert_called_once_with(["--json", "--task-id", "OOLE-523", "--team-id", "1234567890"])
+        runner.assert_called_once_with(["--json", "--task-id", "IIHF-523", "--team-id", "1234567890"])
         self.assertEqual(result, "Success.\n")
 
     def test_mcp_read_clickup_task_returns_checklist_items(self) -> None:
@@ -780,13 +780,13 @@ class ClickUpReadTaskTests(unittest.TestCase):
 
     def test_mcp_read_clickup_task_passes_comment_options_to_runner(self) -> None:
         with patch("clickup_tools.mcp_server.run_read_task", return_value=0) as runner:
-            result = read_clickup_task("OOLE-523", "1234567890", include_comments=True, comment_limit=5)
+            result = read_clickup_task("IIHF-523", "1234567890", include_comments=True, comment_limit=5)
 
         runner.assert_called_once_with(
             [
                 "--json",
                 "--task-id",
-                "OOLE-523",
+                "IIHF-523",
                 "--team-id",
                 "1234567890",
                 "--include-comments",

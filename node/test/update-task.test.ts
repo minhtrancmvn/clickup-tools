@@ -29,28 +29,28 @@ function writeMarkdown(content: string, name = "task.md"): string {
 
 describe("ClickUpUpdateTaskTests", () => {
   it("parse_task_id_from_url", () => {
-    expect(parseTaskId("https://app.clickup.com/t/1234567890/OOLE-523")).toBe("OOLE-523");
+    expect(parseTaskId("https://app.clickup.com/t/1234567890/IIHF-523")).toBe("IIHF-523");
     expect(parseTaskId("abc123")).toBe("abc123");
   });
 
   it("is_custom_task_id", () => {
-    expect(isCustomTaskId("OOLE-523")).toBe(true);
+    expect(isCustomTaskId("IIHF-523")).toBe(true);
     expect(isCustomTaskId("abc123")).toBe(false);
   });
 
   it("build_task_url", () => {
-    expect(buildTaskUrl("OOLE-523", "1234567890")).toBe("https://app.clickup.com/t/1234567890/OOLE-523");
+    expect(buildTaskUrl("IIHF-523", "1234567890")).toBe("https://app.clickup.com/t/1234567890/IIHF-523");
   });
 
   it("resolve_destination_from_metadata_and_env_team_id", () => {
-    const markdown = writeMarkdown("---\nclickup-task-id: OOLE-523\n---\n# Body\n");
+    const markdown = writeMarkdown("---\nclickup-task-id: IIHF-523\n---\n# Body\n");
     vi.stubEnv("CLICKUP_TEAM_ID", "1234567890");
 
-    expect(resolveDestination(markdown)).toEqual(taskDestination("OOLE-523", "1234567890", true));
+    expect(resolveDestination(markdown)).toEqual(taskDestination("IIHF-523", "1234567890", true));
   });
 
   it("resolve_destination_prefers_cli_over_metadata", () => {
-    const markdown = writeMarkdown("---\nclickup-task-id: OOLE-523\nclickup-team-id: 1\n---\n# Body\n");
+    const markdown = writeMarkdown("---\nclickup-task-id: IIHF-523\nclickup-team-id: 1\n---\n# Body\n");
 
     expect(resolveDestination(markdown, { taskId: "abc123", teamId: "2" })).toEqual(taskDestination("abc123", "2", false));
   });
@@ -124,9 +124,9 @@ describe("ClickUpUpdateTaskTests", () => {
   it("update_task_description_uses_markdown_content_and_custom_query", async () => {
     const calls = stubFetch(() => jsonResponse({}));
 
-    await updateTaskDescription(taskDestination("OOLE-523", "1234567890", true), "# Body", "pk_test");
+    await updateTaskDescription(taskDestination("IIHF-523", "1234567890", true), "# Body", "pk_test");
 
-    expect(calls[0]!.url).toBe("https://api.clickup.com/api/v2/task/OOLE-523?custom_task_ids=true&team_id=1234567890");
+    expect(calls[0]!.url).toBe("https://api.clickup.com/api/v2/task/IIHF-523?custom_task_ids=true&team_id=1234567890");
     expect(bodyJson(calls[0]!)).toEqual({ markdown_content: "# Body" });
   });
 
@@ -201,18 +201,18 @@ describe("ClickUpUpdateTaskTests", () => {
 
 describe("TypeScript port behaviour", () => {
   it("custom_task_id_attachments_resolve_internal_id_before_upload", async () => {
-    const markdown = writeMarkdown("---\nclickup-task-id: OOLE-1\n---\n![flow](flow.gif)\n");
+    const markdown = writeMarkdown("---\nclickup-task-id: IIHF-1\n---\n![flow](flow.gif)\n");
     fs.writeFileSync(path.join(path.dirname(markdown), "flow.gif"), "gif");
     const calls = stubFetch((call) =>
       call.url.endsWith("/attachment") ? jsonResponse({ url: "https://cdn/flow.gif" }) : jsonResponse({ id: "86internal" }),
     );
 
-    const prepared = await prepareMarkdownTaskContent(markdown, "pk_test", taskDestination("OOLE-1", "999", true), {
+    const prepared = await prepareMarkdownTaskContent(markdown, "pk_test", taskDestination("IIHF-1", "999", true), {
       richLinks: false,
     });
 
     expect(calls.map((call) => call.url)).toEqual([
-      "https://api.clickup.com/api/v2/task/OOLE-1?custom_task_ids=true&team_id=999",
+      "https://api.clickup.com/api/v2/task/IIHF-1?custom_task_ids=true&team_id=999",
       "https://api.clickup.com/api/v2/task/86internal/attachment",
     ]);
     expect(prepared.content).toBe("![flow](<https://cdn/flow.gif>)\n");
@@ -238,7 +238,7 @@ describe("TypeScript port behaviour", () => {
   });
 
   it("run_requires_team_id_for_custom_task_id", async () => {
-    const markdown = writeMarkdown("---\nclickup-task-id: OOLE-1\n---\nBody\n");
+    const markdown = writeMarkdown("---\nclickup-task-id: IIHF-1\n---\nBody\n");
     vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
     const io = new BufferedOutput();
 

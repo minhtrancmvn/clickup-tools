@@ -198,8 +198,8 @@ options:
   --force               Overwrite FILE if it already exists
 
 examples:
-  clickup-pull-task OOLE-523 -o OOLE-523.md
-  clickup-pull-task 'https://app.clickup.com/t/1234567890/OOLE-523' > task.md
+  clickup-pull-task IIHF-523 -o IIHF-523.md
+  clickup-pull-task 'https://app.clickup.com/t/1234567890/IIHF-523' > task.md
 `,
   maxPositionals: 1,
   options: { ...OUTPUT_OPTIONS, "team-id": { type: "string" } },

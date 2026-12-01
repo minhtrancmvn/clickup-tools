@@ -138,12 +138,12 @@ describe("read-task: comment paging and replies", () => {
   it("pages_with_start_and_start_id_until_the_limit", async () => {
     const calls = stubFetch((call) => (call.url.includes("start_id=") ? jsonResponse(page(26, 25)) : jsonResponse(page(1, 25))));
 
-    const comments = await getTaskComments(taskDestination("OOLE-1", "9", true), "pk", { limit: 30 });
+    const comments = await getTaskComments(taskDestination("IIHF-1", "9", true), "pk", { limit: 30 });
 
     expect(comments.map((comment) => comment.id)).toEqual(Array.from({ length: 30 }, (_, index) => `c${index + 1}`));
     expect(calls.map((call) => call.url)).toEqual([
-      "https://api.clickup.com/api/v2/task/OOLE-1/comment?custom_task_ids=true&team_id=9",
-      `https://api.clickup.com/api/v2/task/OOLE-1/comment?custom_task_ids=true&team_id=9&start=${2_000_000 - 25_000}&start_id=c25`,
+      "https://api.clickup.com/api/v2/task/IIHF-1/comment?custom_task_ids=true&team_id=9",
+      `https://api.clickup.com/api/v2/task/IIHF-1/comment?custom_task_ids=true&team_id=9&start=${2_000_000 - 25_000}&start_id=c25`,
     ]);
   });
 

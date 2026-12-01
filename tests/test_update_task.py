@@ -45,25 +45,25 @@ class FakeResponse:
 class ClickUpUpdateTaskTests(unittest.TestCase):
     def test_parse_task_id_from_url(self) -> None:
         self.assertEqual(
-            parse_task_id("https://app.clickup.com/t/1234567890/OOLE-523"),
-            "OOLE-523",
+            parse_task_id("https://app.clickup.com/t/1234567890/IIHF-523"),
+            "IIHF-523",
         )
         self.assertEqual(parse_task_id("abc123"), "abc123")
 
     def test_is_custom_task_id(self) -> None:
-        self.assertTrue(is_custom_task_id("OOLE-523"))
+        self.assertTrue(is_custom_task_id("IIHF-523"))
         self.assertFalse(is_custom_task_id("abc123"))
 
     def test_build_task_url(self) -> None:
         self.assertEqual(
-            build_task_url("OOLE-523", "1234567890"),
-            "https://app.clickup.com/t/1234567890/OOLE-523",
+            build_task_url("IIHF-523", "1234567890"),
+            "https://app.clickup.com/t/1234567890/IIHF-523",
         )
 
     def test_resolve_destination_from_metadata_and_env_team_id(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             markdown = Path(tmp) / "task.md"
-            markdown.write_text("---\nclickup-task-id: OOLE-523\n---\n# Body\n", encoding="utf-8")
+            markdown.write_text("---\nclickup-task-id: IIHF-523\n---\n# Body\n", encoding="utf-8")
 
             with patch("clickup_tools.update_task.get_env_value", return_value="1234567890"):
                 destination = resolve_destination(str(markdown))
@@ -71,7 +71,7 @@ class ClickUpUpdateTaskTests(unittest.TestCase):
         self.assertEqual(
             destination,
             TaskDestination(
-                task_id="OOLE-523",
+                task_id="IIHF-523",
                 team_id="1234567890",
                 custom_task_id=True,
             ),
@@ -81,7 +81,7 @@ class ClickUpUpdateTaskTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             markdown = Path(tmp) / "task.md"
             markdown.write_text(
-                "---\nclickup-task-id: OOLE-523\nclickup-team-id: 1\n---\n# Body\n",
+                "---\nclickup-task-id: IIHF-523\nclickup-team-id: 1\n---\n# Body\n",
                 encoding="utf-8",
             )
 
@@ -207,7 +207,7 @@ class ClickUpUpdateTaskTests(unittest.TestCase):
             return FakeResponse(b"{}")
 
         destination = TaskDestination(
-            task_id="OOLE-523",
+            task_id="IIHF-523",
             team_id="1234567890",
             custom_task_id=True,
         )
@@ -217,7 +217,7 @@ class ClickUpUpdateTaskTests(unittest.TestCase):
 
         self.assertEqual(
             captured["url"],
-            "https://api.clickup.com/api/v2/task/OOLE-523?custom_task_ids=true&team_id=1234567890",
+            "https://api.clickup.com/api/v2/task/IIHF-523?custom_task_ids=true&team_id=1234567890",
         )
         self.assertEqual(
             json.loads(captured["data"].decode("utf-8")),
