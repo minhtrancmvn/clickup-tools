@@ -140,12 +140,14 @@ export async function createTaskComment(
   destination: TaskDestination,
   comment: CommentBlock[],
   apiToken: string,
-  { notifyAll = false }: { notifyAll?: boolean } = {},
+  { notifyAll = false, assignee }: { notifyAll?: boolean; assignee?: number } = {},
 ): Promise<string> {
+  const payload: Record<string, unknown> = { comment, notify_all: notifyAll };
+  if (assignee !== undefined) payload.assignee = assignee;
   const body = await httpRequest(`https://api.clickup.com/api/v2/task/${destination.taskId}/comment${taskQuery(destination)}`, {
     method: "POST",
     headers: { Authorization: apiToken, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ comment, notify_all: notifyAll }),
+    body: JSON.stringify(payload),
   });
   const created = body ? parseJson(body) : {};
   return isDict(created) && created.id !== undefined && created.id !== null ? String(created.id) : "";
@@ -156,17 +158,42 @@ export function commentPlainText(comment: CommentBlock[]): string {
   return comment.map((block) => block.text).join("").replace(/\s+$/, "");
 }
 
+/** Optional state changes sent with a comment edit. */
+export interface CommentChanges {
+  /** Mark the comment resolved (true) or unresolved (false); left as is when undefined. */
+  resolved?: boolean;
+  /** Assign the comment to this user ID; left as is when undefined. */
+  assignee?: number;
+}
+
 /**
  * Replace the content of an existing comment or reply. ClickUp documents only
  * comment_text for this endpoint, so the plain text is sent alongside the
- * rich-text runs.
+ * rich-text runs. The documented `resolved` and `assignee` fields are sent only
+ * when asked for: there is no endpoint to read one comment's current state, and
+ * guessing would unresolve or unassign it.
  */
-export async function updateComment(commentId: string, comment: CommentBlock[], apiToken: string): Promise<void> {
+export async function updateComment(
+  commentId: string,
+  comment: CommentBlock[],
+  apiToken: string,
+  changes: CommentChanges = {},
+): Promise<void> {
+  const payload: Record<string, unknown> = { comment_text: commentPlainText(comment), comment };
+  if (changes.resolved !== undefined) payload.resolved = changes.resolved;
+  if (changes.assignee !== undefined) payload.assignee = changes.assignee;
   await httpRequest(`https://api.clickup.com/api/v2/comment/${commentId}`, {
     method: "PUT",
     headers: { Authorization: apiToken, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ comment_text: commentPlainText(comment), comment }),
+    body: JSON.stringify(payload),
   });
+}
+
+/** A ClickUp user ID for --assignee; throws ValueError. */
+export function parseUserId(value: string): number {
+  const text = value.trim();
+  if (!/^\d+$/.test(text)) throw new ValueError(`Invalid user ID: ${JSON.stringify(value)} (expected digits only).`);
+  return Number(text);
 }
 
 /** ClickUp comment IDs are numeric; anything else would change the request path. */
@@ -179,7 +206,8 @@ export function parseCommentId(value: string): string {
 export const PROG = "clickup-comment";
 
 const USAGE =
-  "usage: clickup-comment [-h] [--file FILE | --text TEXT] [--team-id ID] [--notify-all] [--edit COMMENT_ID] [TASK_OR_URL]\n";
+  "usage: clickup-comment [-h] [--file FILE | --text TEXT] [--team-id ID] [--notify-all] [--assignee USER_ID]\n" +
+  "                       [--edit COMMENT_ID [--resolve | --unresolve]] [TASK_OR_URL]\n";
 
 export const CLI: CliSpec = {
   prog: PROG,
@@ -199,8 +227,11 @@ options:
   --team-id ID          ClickUp team/workspace ID for custom task IDs
   --notify-all          Also notify yourself (assignees and watchers are
                         always notified)
+  --assignee USER_ID    Assign the comment to this ClickUp user ID
   --edit COMMENT_ID     Replace the content of this comment or reply instead
                         of posting a new one (no task needed)
+  --resolve             With --edit: also mark the comment resolved
+  --unresolve           With --edit: also mark the comment unresolved
 
 Supported formatting: **bold**, *italic*, \`code\`, [links](https://...),
 bulleted, numbered and - [ ] checklist items (indent to nest), and code
@@ -214,6 +245,7 @@ examples:
   clickup-comment IIHF-523 --file update.md
   clickup-comment --file update.md     # task from the file's clickup-task-id
   clickup-comment --edit 90160123456789 --text 'Deployed to **production**'
+  clickup-comment --edit 90160123456789 --text 'Fixed in v2' --resolve
 `,
   maxPositionals: 1,
   options: {
@@ -222,7 +254,10 @@ examples:
     text: { type: "string" },
     "team-id": { type: "string" },
     "notify-all": { type: "boolean" },
+    assignee: { type: "string" },
     edit: { type: "string" },
+    resolve: { type: "boolean" },
+    unresolve: { type: "boolean" },
   },
 };
 
@@ -236,6 +271,13 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
       if (candidate.values.edit !== undefined) {
         if (candidate.positionals.length) return `argument TASK_OR_URL: not allowed with argument --edit`;
         if (candidate.values["notify-all"] !== undefined) return `argument --notify-all: not allowed with argument --edit`;
+        if (candidate.values.resolve !== undefined && candidate.values.unresolve !== undefined) {
+          return `argument --unresolve: not allowed with argument --resolve`;
+        }
+      } else {
+        for (const flag of ["resolve", "unresolve"]) {
+          if (candidate.values[flag] !== undefined) return `argument --${flag}: only allowed with argument --edit`;
+        }
       }
       return null;
     },
@@ -266,13 +308,18 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
       fileTeam = (metadata["clickup-team-id"] ?? "").trim();
     }
     if (!markdown.trim()) throw new ValueError("The comment is empty.");
+    const assigneeValue = stringOption(parsed, "assignee");
+    const assignee = assigneeValue ? parseUserId(assigneeValue) : undefined;
 
     const editId = parsed.values.edit;
     if (typeof editId === "string") {
       const commentId = parseCommentId(editId);
+      const resolved = flagOption(parsed, "resolve") ? true : flagOption(parsed, "unresolve") ? false : undefined;
       info(io, `Target : comment=${commentId}`);
-      await updateComment(commentId, markdownToComment(markdown), apiToken);
-      ok(io, `Comment ${commentId} updated`);
+      await updateComment(commentId, markdownToComment(markdown), apiToken, { resolved, assignee });
+      const notes = [resolved === undefined ? "" : resolved ? "resolved" : "unresolved", assignee === undefined ? "" : `assigned to ${assignee}`];
+      const suffix = notes.filter(Boolean).join(", ");
+      ok(io, `Comment ${commentId} updated${suffix ? ` (${suffix})` : ""}`);
       return 0;
     }
 
@@ -282,7 +329,7 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
 
     const comment = markdownToComment(markdown);
     info(io, `Target : task=${destination.taskId}${destination.customTaskId ? `  team=${destination.teamId}` : ""}`);
-    const commentId = await createTaskComment(destination, comment, apiToken, { notifyAll: flagOption(parsed, "notify-all") });
+    const commentId = await createTaskComment(destination, comment, apiToken, { notifyAll: flagOption(parsed, "notify-all"), assignee });
     ok(io, `Comment posted${commentId ? ` (id ${commentId})` : ""}`);
     ok(io, `URL: ${BOLD}${buildTaskUrl(destination.taskId, destination.teamId)}${RESET}`);
     return 0;
