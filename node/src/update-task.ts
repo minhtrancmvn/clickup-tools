@@ -94,6 +94,8 @@ export interface PreparedTaskContent {
   normalizedLinks: number;
   /** Create-only front matter keys in the file (applied only when the task is created). */
   createOnlyKeys: string[];
+  /** Per-assignee estimates from `time_estimate_by_user`, set after the task update. */
+  estimatesByUser: UserEstimate[];
 }
 
 /** Task properties that front matter can set through Update Task. */
@@ -271,7 +273,9 @@ metadata:
     clickup-team-id: 1234567890
 
   Task fields: status, priority, points, time_estimate, start_date, due_date,
-  outcome, task_type (a task type name such as Bug, or its numeric ID).
+  outcome, task_type (a task type name such as Bug, or its numeric ID), and
+  time_estimate_by_user (per assignee: Ann=2h, bo@example.com=1h 30m,
+  unassigned=30m; Business plan and above).
 
   To create a task, use clickup-list (and optionally clickup-parent-task)
   instead of clickup-task-id. These keys apply only when the task is created:
@@ -401,6 +405,80 @@ export async function resolveTaskType(value: string, teamId: string, apiToken: s
     throw new ValueError(`Unknown task_type ${pyRepr(value)}. Available: ${["Task", ...types.map((type) => type.name)].join(", ")}`);
   }
   return match.id;
+}
+
+/** Format milliseconds as "1h 30m" ("0m" below a minute). */
+export function formatEstimateMs(ms: number): string {
+  const totalMinutes = Math.round(ms / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return [hours ? `${hours}h` : "", minutes || !hours ? `${minutes}m` : ""].filter(Boolean).join(" ");
+}
+
+/** One `who=duration` entry of time_estimate_by_user. */
+export interface UserEstimate {
+  /** Assignee username, email or user ID, or "unassigned". */
+  who: string;
+  ms: number;
+}
+
+/** ClickUp accepts at most this many estimates per request. */
+export const MAX_ESTIMATES_BY_USER = 10;
+
+/** Parse `time_estimate_by_user: Ann=2h, bo@example.com=1h 30m, unassigned=30m`; throws ValueError. */
+export function parseEstimatesByUser(value: string): UserEstimate[] {
+  const entries = splitList(value).map((entry) => {
+    const separator = entry.lastIndexOf("=");
+    const who = separator > 0 ? entry.slice(0, separator).trim() : "";
+    if (!who) {
+      throw new ValueError(`time_estimate_by_user entries look like "Ann=2h" or "unassigned=30m"; got ${pyRepr(entry)}`);
+    }
+    const duration = entry.slice(separator + 1).trim();
+    try {
+      return { who, ms: parseTimeEstimate(duration) };
+    } catch {
+      throw new ValueError(`time_estimate_by_user for ${who} must use hours and/or minutes, e.g. "2h" or "1h 30m"; got ${pyRepr(duration)}`);
+    }
+  });
+  if (entries.length > MAX_ESTIMATES_BY_USER) {
+    throw new ValueError(`time_estimate_by_user takes at most ${MAX_ESTIMATES_BY_USER} entries (a ClickUp limit).`);
+  }
+  return entries;
+}
+
+/** Match estimate entries to the task's assignees by username, email or ID; throws ValueError. */
+export function resolveEstimateAssignees(entries: UserEstimate[], task: unknown): Array<{ assignee: number | "unassigned"; time: number }> {
+  const assignees = (isDict(task) && Array.isArray(task.assignees) ? task.assignees.filter(isDict) : [])
+    .map((user) => ({
+      id: pyInt(user.id),
+      names: [user.username, user.email, user.id].map((value) => String(value ?? "").trim().toLowerCase()).filter(Boolean),
+      label: String(user.username ?? user.email ?? user.id ?? "").trim(),
+    }))
+    .filter((user): user is { id: number; names: string[]; label: string } => user.id !== null);
+  return entries.map((entry) => {
+    const wanted = entry.who.toLowerCase();
+    if (wanted === "unassigned") return { assignee: "unassigned" as const, time: entry.ms };
+    const match = assignees.find((user) => user.names.includes(wanted));
+    if (!match) {
+      const options = [...assignees.map((user) => user.label), "unassigned"].join(", ");
+      throw new ValueError(`${entry.who} is not assigned to this task, so time_estimate_by_user cannot set an estimate for them. Use one of: ${options}`);
+    }
+    return { assignee: match.id, time: entry.ms };
+  });
+}
+
+/** Set per-assignee time estimates (API v3); returns the task's new total estimate in ms when reported. */
+export async function setTimeEstimatesByUser(
+  workspaceId: string,
+  taskId: string,
+  estimates: Array<{ assignee: number | "unassigned"; time: number }>,
+  apiToken: string,
+): Promise<number | null> {
+  const url = `https://api.clickup.com/api/v3/workspaces/${encodeURIComponent(workspaceId)}/tasks/${encodeURIComponent(taskId)}/time_estimates_by_user`;
+  const body = await httpRequest(url, { method: "PATCH", headers: jsonHeaders(apiToken, true), body: JSON.stringify(estimates) });
+  const payload = body ? parseJson(body) : {};
+  const data = isDict(payload) && isDict(payload.data) ? payload.data : {};
+  return pyInt(data.total_time_estimate);
 }
 
 /** Front matter keys applied only when a task is created, through Create Task. */
@@ -723,6 +801,9 @@ export async function prepareMarkdownTaskContent(
     fields.custom_item_id = await resolveTaskType(taskType, teamId, apiToken);
     fieldSources.task_type = taskType;
   }
+  const estimatesSource = (metadata.time_estimate_by_user ?? "").trim();
+  const estimatesByUser = estimatesSource ? parseEstimatesByUser(estimatesSource) : [];
+  if (estimatesSource) fieldSources.time_estimate_by_user = estimatesSource;
   const markdownDir = path.dirname(markdownPath);
   const attachments = findLocalAttachmentReferences(content, markdownDir);
 
@@ -771,6 +852,7 @@ export async function prepareMarkdownTaskContent(
     checklists,
     normalizedLinks,
     createOnlyKeys: createOnlyKeys(metadata),
+    estimatesByUser,
   };
 }
 
@@ -806,6 +888,7 @@ export function validateNewTaskFile(filePath: string): string {
   if (!title) throw new ValueError("A new task needs a name: start the Markdown with a `# Task name` heading.");
   parseTaskFields(metadata);
   parseCreateExtras(metadata);
+  parseEstimatesByUser(metadata.time_estimate_by_user ?? "");
   const missing = findLocalAttachmentReferences(content, path.dirname(filePath)).filter((attachment) => !isFile(attachment.path));
   if (missing.length) {
     const missingText = missing.map((item) => `  ${item.target} -> ${item.path}`).join("\n");
@@ -1001,6 +1084,29 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
     }
     err(io, `Unexpected error: ${errorMessage(error)}`);
     return 1;
+  }
+
+  if (prepared.estimatesByUser.length) {
+    try {
+      // Assignee IDs, the internal task ID and its Workspace all come from the task itself.
+      const task = await getTask(destination, apiToken);
+      const estimates = resolveEstimateAssignees(prepared.estimatesByUser, task);
+      const workspaceId = (isDict(task) && typeof task.team_id === "string" ? task.team_id.trim() : "") || destination.teamId || getEnvValue("CLICKUP_TEAM_ID").trim();
+      if (!workspaceId) throw new ValueError("CLICKUP_TEAM_ID is required for time_estimate_by_user (ClickUp did not report the task's Workspace).");
+      const total = await setTimeEstimatesByUser(workspaceId, extractInternalTaskId(task, destination.taskId), estimates, apiToken);
+      ok(io, `Time estimates by user set (${estimates.length})${total === null ? "" : `; task total ${formatEstimateMs(total)}`}`);
+    } catch (error) {
+      if (error instanceof ValueError) {
+        err(io, error.message);
+        return 1;
+      }
+      if (error instanceof HttpError) return reportHttpError(error, io);
+      if (error instanceof NetworkError) {
+        err(io, `Network error: ${error.reason}`);
+        return 1;
+      }
+      throw error;
+    }
   }
 
   if (prepared.outcome) {

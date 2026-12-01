@@ -27,7 +27,8 @@
     "clickup-pull-page": "dist/bin/clickup-pull-page.js",
     "clickup-pull-task": "dist/bin/clickup-pull-task.js",
     "clickup-comment": "dist/bin/clickup-comment.js",
-    "clickup-send-chat": "dist/bin/clickup-send-chat.js"
+    "clickup-send-chat": "dist/bin/clickup-send-chat.js",
+    "clickup-move-task": "dist/bin/clickup-move-task.js"
   },
   "files": [
     "dist",
