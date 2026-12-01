@@ -42,7 +42,7 @@ describe("docs helpers", () => {
     expect(findPageByName([{ id: "q", name: "Q1/Q2", subTitle: "", content: "", pages: [] }], "q1/q2").id).toBe("q");
     expect(() => findPageByName(pages, "Notes")).toThrow("Several pages are named 'Notes': Setup / Notes, Notes.");
     expect(() => findPageByName(pages, "FAQ")).toThrow("No page named 'FAQ' in this Doc.");
-    expect(flattenPages(pages).map(pageFileName)).toEqual(["01-intro.md", "02-setup.md", "02-01-install.md", "02-02-notes.md", "03-notes.md"]);
+    expect(flattenPages(pages).map(pageFileName)).toEqual(["01-intro.md", "02-00-setup.md", "02-01-install.md", "02-02-notes.md", "03-notes.md"]);
     expect(slugify("Café: Q&A — 2026!")).toBe("cafe-q-a-2026");
     expect(slugify("???")).toBe("page");
   });
@@ -99,8 +99,9 @@ describe("pull-page with a Doc URL", () => {
     expect(await runPullPage([DOC_URL, "--dir", dir], io)).toBe(0);
 
     expect(calls[0]!.url).toBe("https://api.clickup.com/api/v3/workspaces/9018/docs/doc1/pages?max_page_depth=-1&content_format=text%2Fmd");
-    expect(fs.readdirSync(dir).sort()).toEqual(["01-intro.md", "02-01-install.md", "02-02-notes.md", "02-setup.md", "03-notes.md"]);
-    const [metadata, body] = parseFrontMatter(fs.readFileSync(path.join(dir, "02-setup.md"), "utf8"));
+    // Sorted file names follow Doc order: a parent before its subpages.
+    expect(fs.readdirSync(dir).sort()).toEqual(["01-intro.md", "02-00-setup.md", "02-01-install.md", "02-02-notes.md", "03-notes.md"]);
+    const [metadata, body] = parseFrontMatter(fs.readFileSync(path.join(dir, "02-00-setup.md"), "utf8"));
     expect(metadata).toEqual({ "clickup-page": "https://app.clickup.com/9018/v/dc/doc1/p2", subtitle: "How to start" });
     expect(body).toBe("\n# Setup\n\nSteps\n");
     expect(io.out).toContain("Pulled : 5 pages into");

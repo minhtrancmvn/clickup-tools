@@ -119,8 +119,8 @@ describe("clickup-comment", () => {
     expect(calls[0]!.method).toBe("PUT");
     expect(calls[0]!.url).toBe("https://api.clickup.com/api/v2/comment/90160123");
     expect(calls[0]!.headers).toMatchObject({ Authorization: "pk_test" });
+    // Only the rich-text runs: ClickUp appends a comment_text sent alongside them.
     expect(bodyJson(calls[0]!)).toEqual({
-      comment_text: "Now on prod\none",
       comment: [
         { text: "Now on ", attributes: {} },
         { text: "prod", attributes: { bold: true } },
@@ -141,7 +141,7 @@ describe("clickup-comment", () => {
     expect(await runComment(["--edit", "77", "--file", file], new BufferedOutput())).toBe(0);
 
     expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(["PUT https://api.clickup.com/api/v2/comment/77"]);
-    expect(bodyJson(calls[0]!)).toMatchObject({ comment_text: "Fixed" });
+    expect(bodyJson(calls[0]!)).toEqual({ comment: [{ text: "Fixed", attributes: {} }, { text: "\n", attributes: {} }] });
   });
 
   it("edit_rejects_bad_ids_and_task_only_options", async () => {
@@ -186,7 +186,7 @@ describe("clickup-comment", () => {
     vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
     const calls = stubFetch(() => jsonResponse({}));
     expect(await runComment(editCommentArgv({ comment_id: "5", text: "- item" }), new BufferedOutput())).toBe(0);
-    expect(bodyJson(calls[0]!)).toMatchObject({ comment_text: "item", comment: [{ text: "item" }, { text: "\n", attributes: { list: { list: "bullet" } } }] });
+    expect(bodyJson(calls[0]!)).toMatchObject({ comment: [{ text: "item" }, { text: "\n", attributes: { list: { list: "bullet" } } }] });
   });
 
   it("mcp_argv_passes_text_that_starts_with_a_dash", async () => {

@@ -12,16 +12,35 @@ describe("comment: resolve and assign", () => {
 
     const plain = new BufferedOutput();
     expect(await runComment(["--edit", "5", "--text", "hi"], plain)).toBe(0);
-    expect(Object.keys(bodyJson(calls[0]!) as object).sort()).toEqual(["comment", "comment_text"]);
+    expect(Object.keys(bodyJson(calls[0]!) as object)).toEqual(["comment"]);
 
     const resolve = new BufferedOutput();
     expect(await runComment(["--edit", "5", "--text", "hi", "--resolve", "--assignee", "183"], resolve)).toBe(0);
-    expect(bodyJson(calls[1]!)).toMatchObject({ comment_text: "hi", resolved: true, assignee: 183 });
+    expect(bodyJson(calls[1]!)).toMatchObject({ comment: [{ text: "hi" }, { text: "\n" }], resolved: true, assignee: 183 });
+    expect(bodyJson(calls[1]!)).not.toHaveProperty("comment_text");
     expect(resolve.out).toContain("Comment 5 updated (resolved, assigned to 183)");
 
     expect(await runComment(["--edit", "5", "--text", "hi", "--unresolve"], new BufferedOutput())).toBe(0);
     expect(bodyJson(calls[2]!)).toMatchObject({ resolved: false });
     expect(bodyJson(calls[2]!)).not.toHaveProperty("assignee");
+  });
+
+  it("changes_only_the_state_when_no_text_is_given", async () => {
+    vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
+    const calls = stubFetch(() => jsonResponse({}));
+
+    const resolve = new BufferedOutput();
+    expect(await runComment(["--edit", "5", "--resolve"], resolve)).toBe(0);
+    expect(bodyJson(calls[0]!)).toEqual({ resolved: true });
+    expect(resolve.out).toContain("Comment 5 updated (text kept, resolved)");
+
+    expect(await runComment(["--edit", "5", "--assignee", "42"], new BufferedOutput())).toBe(0);
+    expect(bodyJson(calls[1]!)).toEqual({ assignee: 42 });
+
+    const help = new BufferedOutput();
+    expect(await runComment(["--edit", "5"], help)).toBe(0);
+    expect(help.out).toContain("usage: clickup-comment");
+    expect(calls).toHaveLength(2);
   });
 
   it("assigns_a_new_comment", async () => {
