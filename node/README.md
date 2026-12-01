@@ -8,7 +8,7 @@ Requires Node.js 20 or newer.
 
 ## Credentials
 
-The tools need a ClickUp personal API token, which you can create at https://app.clickup.com/settings/apps. `CLICKUP_TEAM_ID` is also needed for custom task IDs such as `OOLE-523`; internal task IDs work without it.
+The tools need a ClickUp personal API token, which you can create at https://app.clickup.com/settings/apps. `CLICKUP_TEAM_ID` is also needed for custom task IDs such as `IIHF-523`; internal task IDs work without it.
 
 For the MCP server, set both as environment variables in your MCP client's server config, as shown below; no `.env` file is needed. For the command-line tools, export them in your shell or put them in a `.env` file in the working directory.
 
@@ -134,8 +134,8 @@ Replaces a task description with the Markdown body.
 
 ```sh
 clickup-update-task task.md
-clickup-update-task --task-id OOLE-523 task.md
-clickup-update-task --task-id OOLE-523 --team-id your_team_id task.md
+clickup-update-task --task-id IIHF-523 task.md
+clickup-update-task --task-id IIHF-523 --team-id your_team_id task.md
 clickup-update-task task.md --no-rich-links
 ```
 
@@ -162,11 +162,11 @@ Indent an item to nest it under the one above. Checklists and items are matched 
 Prints the title, status, description (as Markdown), time estimate, tracked time, tags, the `Outcome` custom field, assignees, priority, start and due dates, points, List, parent task, dependencies, linked tasks, attachments, time in each status (when the Time in Status ClickApp is on), time entries, checklists and the full subtask tree. Subtasks are fetched recursively, up to 10 levels deep; if part of the tree can't be loaded, the affected subtask says so instead of silently showing no children.
 
 ```sh
-clickup-read-task OOLE-523
-clickup-read-task 'https://app.clickup.com/t/your_team_id/OOLE-523'
-clickup-read-task --task-id OOLE-523 --json
-clickup-read-task --task-id OOLE-523 --json --include-comments --comment-limit 10
-clickup-read-task --task-id OOLE-523 --json --include-replies
+clickup-read-task IIHF-523
+clickup-read-task 'https://app.clickup.com/t/your_team_id/IIHF-523'
+clickup-read-task --task-id IIHF-523 --json
+clickup-read-task --task-id IIHF-523 --json --include-comments --comment-limit 10
+clickup-read-task --task-id IIHF-523 --json --include-replies
 ```
 
 With no task given, it reads `CLICKUP_TASK_ID`. `--json` prints a single JSON object with `title`, `status`, `description`, `time_estimate`, `tracked_time`, `tags`, `outcome`, `assignees`, `priority`, `start_date` / `start_date_ms`, `due_date` / `due_date_ms`, `points`, `parent`, `list`, `dependencies` (`waiting_on`, `blocking`), `linked_tasks`, `attachments`, `time_in_status`, `checklists`, `time_entries`, `has_subtasks`, `subtask_count`, `subtasks`, `url` and, with `--include-comments`, `comments`. Each comment has a `reply_count`; `--include-replies` also returns each comment's threaded `replies`. `--comment-limit` accepts 1-100 (ClickUp returns 25 per page, so larger limits make more requests). When part of the subtask tree failed to load, the object has `subtasks_incomplete: true` and the affected subtask a `subtasks_note`.
@@ -177,8 +177,8 @@ Save a Doc page or a task as a Markdown file you can edit and push back with `cl
 
 ```sh
 clickup-pull-page 'https://app.clickup.com/123/v/dc/doc-id/page-id' -o spec.md
-clickup-pull-task OOLE-523 -o OOLE-523.md
-clickup-pull-task OOLE-523 > OOLE-523.md      # without -o, the Markdown goes to standard output
+clickup-pull-task IIHF-523 -o IIHF-523.md
+clickup-pull-task IIHF-523 > IIHF-523.md      # without -o, the Markdown goes to standard output
 ```
 
 A pulled page has `clickup-page` (and `subtitle`) front matter, the page name as a `# heading`, then the content. A pulled task has `clickup-task-id` (plus `clickup-team-id` for custom IDs), `outcome`, `status`, `priority`, `points` and `time_estimate`, the task name as a `# heading`, then the Markdown description and one `## Checklist: Name` section per checklist. Start and due dates are left out because ClickUp doesn't report whether they include a time, so pushing them back could change them. An existing file is never replaced unless you pass `--force`.
@@ -188,8 +188,8 @@ A pulled page has `clickup-page` (and `subtitle`) front matter, the page name as
 Posts Markdown as a task comment, converted to ClickUp's rich-text comment format.
 
 ```sh
-clickup-comment OOLE-523 --text 'Deployed to **staging**, see [the run](https://ci.example/1)'
-clickup-comment OOLE-523 --file update.md
+clickup-comment IIHF-523 --text 'Deployed to **staging**, see [the run](https://ci.example/1)'
+clickup-comment IIHF-523 --file update.md
 clickup-comment --file update.md      # task from the file's clickup-task-id
 clickup-comment --edit 90160123456789 --text 'Deployed to **production**'
 ```
@@ -204,9 +204,9 @@ Like `clickup-send-telegram`, but posts to a ClickUp Chat channel: an optional i
 
 ```sh
 clickup-send-chat channels                                   # list channel IDs
-clickup-send-chat send OOLE-546 OOLE-547 --intro '@dev please check' --dry-run
-clickup-send-chat send OOLE-546 OOLE-547 --intro '@dev please check'
-clickup-send-chat send OOLE-546 --channel-id CHANNEL_ID
+clickup-send-chat send IIHF-546 IIHF-547 --intro '@dev please check' --dry-run
+clickup-send-chat send IIHF-546 IIHF-547 --intro '@dev please check'
+clickup-send-chat send IIHF-546 --channel-id CHANNEL_ID
 ```
 
 It uses `CLICKUP_TEAM_ID` as the workspace and `CLICKUP_CHAT_CHANNEL_ID` as the default channel.
@@ -217,9 +217,9 @@ Sends one Telegram message through a bot: an optional intro line, then one numbe
 
 ```sh
 clickup-send-telegram chats                                    # list chat and topic IDs the bot can see
-clickup-send-telegram send OOLE-546 OOLE-547 --intro "@developer" --dry-run
-clickup-send-telegram send OOLE-546 OOLE-547 --intro "@developer"
-clickup-send-telegram send OOLE-546 --chat-id 123456789 --thread-id 21
+clickup-send-telegram send IIHF-546 IIHF-547 --intro "@developer" --dry-run
+clickup-send-telegram send IIHF-546 IIHF-547 --intro "@developer"
+clickup-send-telegram send IIHF-546 --chat-id 123456789 --thread-id 21
 ```
 
 A bot can only message someone who has opened it and pressed Start. In a group, post `/start@your_bot` first. The bot token is never printed.
@@ -245,12 +245,12 @@ Markdown front matter routes a file to its destination and is never uploaded:
 ```markdown
 ---
 clickup-page: https://app.clickup.com/123/v/dc/doc-id/page-id
-clickup-task-id: OOLE-523
+clickup-task-id: IIHF-523
 clickup-team-id: 1234567890
 clickup-doc: https://app.clickup.com/123/v/dc/doc-id
 clickup-parent-page: parent-page-id
 clickup-list: https://app.clickup.com/123/v/li/901801482831
-clickup-parent-task: OOLE-500
+clickup-parent-task: IIHF-500
 outcome: Fixed and deployed
 subtitle: Draft for review
 status: in progress

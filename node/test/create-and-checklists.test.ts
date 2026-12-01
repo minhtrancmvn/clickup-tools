@@ -97,7 +97,7 @@ describe("update-task: create a task from clickup-list", () => {
     vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
     const file = writeFile("task.md", "---\nclickup-list: https://app.clickup.com/9018/v/li/900\npriority: high\n---\n# New task\n\nBody\n");
     const calls = stubFetch((call) =>
-      call.method === "POST" ? jsonResponse({ id: "86new", custom_id: "OOLE-9", team_id: "9018" }) : jsonResponse({}),
+      call.method === "POST" ? jsonResponse({ id: "86new", custom_id: "IIHF-9", team_id: "9018" }) : jsonResponse({}),
     );
     const io = new BufferedOutput();
 
@@ -106,14 +106,14 @@ describe("update-task: create a task from clickup-list", () => {
     expect(describeCalls(calls)).toEqual(["POST https://api.clickup.com/api/v2/list/900/task", "PUT https://api.clickup.com/api/v2/task/86new"]);
     expect(bodyJson(calls[0]!)).toEqual({ name: "New task" });
     expect(bodyJson(calls[1]!)).toEqual({ markdown_content: "Body\n", name: "New task", priority: 2 });
-    expect(fs.readFileSync(file, "utf8")).toContain("clickup-task-id: OOLE-9\nclickup-team-id: 9018\n---");
-    expect(io.out).toContain("Created     : task OOLE-9 in List 900");
+    expect(fs.readFileSync(file, "utf8")).toContain("clickup-task-id: IIHF-9\nclickup-team-id: 9018\n---");
+    expect(io.out).toContain("Created     : task IIHF-9 in List 900");
   });
 
   it("resolves_a_custom_parent_and_uses_the_internal_id_without_custom_ids", async () => {
     vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
     vi.stubEnv("CLICKUP_TEAM_ID", "9018");
-    const file = writeFile("sub.md", "---\nclickup-list: 900\nclickup-parent-task: OOLE-1\n---\n# Sub\n");
+    const file = writeFile("sub.md", "---\nclickup-list: 900\nclickup-parent-task: IIHF-1\n---\n# Sub\n");
     const calls = stubFetch((call) => {
       if (call.method === "GET") return jsonResponse({ id: "86par" });
       if (call.method === "POST") return jsonResponse({ id: "86sub" });
@@ -123,7 +123,7 @@ describe("update-task: create a task from clickup-list", () => {
     expect(await runUpdateTask([file, "--no-rich-links"], new BufferedOutput())).toBe(0);
 
     expect(describeCalls(calls)).toEqual([
-      "GET https://api.clickup.com/api/v2/task/OOLE-1?custom_task_ids=true&team_id=9018",
+      "GET https://api.clickup.com/api/v2/task/IIHF-1?custom_task_ids=true&team_id=9018",
       "POST https://api.clickup.com/api/v2/list/900/task",
       "PUT https://api.clickup.com/api/v2/task/86sub",
     ]);

@@ -15,7 +15,7 @@ import { bodyJson, jsonResponse, stubFetch, type FetchCall, type FetchHandler } 
 
 const TASK_PAYLOAD = {
   id: "z94x8ecybd",
-  custom_id: "OOLE-546",
+  custom_id: "IIHF-546",
   name: "[Mobile] [Sign Up] Title <not> enforced & skipped",
   status: { status: "to do" },
   assignees: [{ username: "Khánh Võ" }, { email: "dev@example.com" }, "bad"],
@@ -30,7 +30,7 @@ describe("SummarizeAndBuildTests", () => {
   it("summarize_task_prefers_custom_id", () => {
     const summary = summarizeTask(TASK_PAYLOAD);
     expect(summary).toEqual({
-      taskId: "OOLE-546",
+      taskId: "IIHF-546",
       name: "[Mobile] [Sign Up] Title <not> enforced & skipped",
       url: "https://app.clickup.com/t/z94x8ecybd",
     });
@@ -43,19 +43,19 @@ describe("SummarizeAndBuildTests", () => {
   });
 
   it("build_message_puts_intro_then_one_linked_line_per_task", () => {
-    const second: TaskSummary = { taskId: "OOLE-547", name: "Second", url: "https://app.clickup.com/t/b" };
+    const second: TaskSummary = { taskId: "IIHF-547", name: "Second", url: "https://app.clickup.com/t/b" };
     const message = buildMessage([summarizeTask(TASK_PAYLOAD), second], { intro: "@dev <mới> & cũ" });
     expect(message).toBe(
       "@dev &lt;mới&gt; &amp; cũ\n" +
-        '1. <a href="https://app.clickup.com/t/z94x8ecybd">OOLE-546</a> ' +
+        '1. <a href="https://app.clickup.com/t/z94x8ecybd">IIHF-546</a> ' +
         "[Mobile] [Sign Up] Title &lt;not&gt; enforced &amp; skipped\n" +
-        '2. <a href="https://app.clickup.com/t/b">OOLE-547</a> Second',
+        '2. <a href="https://app.clickup.com/t/b">IIHF-547</a> Second',
     );
   });
 
   it("build_message_without_url_or_intro", () => {
-    const task: TaskSummary = { taskId: "OOLE-1", name: "n", url: "" };
-    expect(buildMessage([task])).toBe("1. OOLE-1 n");
+    const task: TaskSummary = { taskId: "IIHF-1", name: "n", url: "" };
+    expect(buildMessage([task])).toBe("1. IIHF-1 n");
   });
 });
 
@@ -168,16 +168,16 @@ describe("RunTests", () => {
   it("dry_run_prints_message_and_does_not_call_telegram", async () => {
     const calls = stubServices();
     const io = new BufferedOutput();
-    const code = await run(["send", "OOLE-546", "--intro", "Hi", "--dry-run"], io);
+    const code = await run(["send", "IIHF-546", "--intro", "Hi", "--dry-run"], io);
     expect(code).toBe(0);
     expect(telegramCalls(calls)).toHaveLength(0);
-    expect(io.out).toContain("OOLE-546");
+    expect(io.out).toContain("IIHF-546");
     expect(io.out).not.toContain("SECRET");
   });
 
   it("send_posts_html_message_to_env_chat", async () => {
     const calls = stubServices(() => jsonResponse({ ok: true, result: { message_id: 9 } }));
-    const code = await run(["send", "OOLE-546", "OOLE-547"], new BufferedOutput());
+    const code = await run(["send", "IIHF-546", "IIHF-547"], new BufferedOutput());
     expect(code).toBe(0);
     const call = lastTelegramCall(calls);
     expect(call.url).toBe(SEND_MESSAGE_URL);
@@ -185,22 +185,22 @@ describe("RunTests", () => {
     expect(payload.chat_id).toBe("777");
     expect(payload.parse_mode).toBe("HTML");
     expect(payload.link_preview_options).toEqual({ is_disabled: true });
-    expect((payload.text as string).split("OOLE-546").length - 1).toBe(2);
+    expect((payload.text as string).split("IIHF-546").length - 1).toBe(2);
     expect(payload).not.toHaveProperty("message_thread_id");
   });
 
   it("chat_id_flag_overrides_env", async () => {
     const calls = stubServices();
-    await run(["send", "OOLE-546", "--chat-id", "42"], new BufferedOutput());
+    await run(["send", "IIHF-546", "--chat-id", "42"], new BufferedOutput());
     expect(lastPayload(calls).chat_id).toBe("42");
   });
 
   it("thread_id_from_env_and_flag", async () => {
     vi.stubEnv("TELEGRAM_THREAD_ID", "21");
     const calls = stubServices();
-    await run(["send", "OOLE-546"], new BufferedOutput());
+    await run(["send", "IIHF-546"], new BufferedOutput());
     expect(lastPayload(calls).message_thread_id).toBe(21);
-    await run(["send", "OOLE-546", "--thread-id", "7"], new BufferedOutput());
+    await run(["send", "IIHF-546", "--thread-id", "7"], new BufferedOutput());
     expect(lastPayload(calls).message_thread_id).toBe(7);
   });
 
@@ -208,21 +208,21 @@ describe("RunTests", () => {
     vi.stubEnv("TELEGRAM_THREAD_ID", "21 # topic Bugs");
     vi.stubEnv("TELEGRAM_CHAT_ID", "-100777\t# Oole - Internal");
     const calls = stubServices();
-    expect(await run(["send", "OOLE-546"], new BufferedOutput())).toBe(0);
+    expect(await run(["send", "IIHF-546"], new BufferedOutput())).toBe(0);
     expect(lastPayload(calls).message_thread_id).toBe(21);
     expect(lastPayload(calls).chat_id).toBe("-100777");
   });
 
   it("invalid_thread_id_fails_without_sending", async () => {
     const calls = stubServices();
-    expect(await run(["send", "OOLE-546", "--thread-id", "bugs"], new BufferedOutput())).toBe(1);
+    expect(await run(["send", "IIHF-546", "--thread-id", "bugs"], new BufferedOutput())).toBe(1);
     expect(telegramCalls(calls)).toHaveLength(0);
   });
 
   it("missing_chat_id_fails_without_sending", async () => {
     vi.stubEnv("TELEGRAM_CHAT_ID", "");
     const calls = stubServices();
-    const code = await run(["send", "OOLE-546"], new BufferedOutput());
+    const code = await run(["send", "IIHF-546"], new BufferedOutput());
     expect(code).toBe(1);
     expect(telegramCalls(calls)).toHaveLength(0);
   });
@@ -230,14 +230,14 @@ describe("RunTests", () => {
   it("missing_bot_token_fails_without_sending", async () => {
     vi.stubEnv("TELEGRAM_BOT_TOKEN", "");
     const calls = stubServices();
-    expect(await run(["send", "OOLE-546"], new BufferedOutput())).toBe(1);
+    expect(await run(["send", "IIHF-546"], new BufferedOutput())).toBe(1);
     expect(await run(["chats"], new BufferedOutput())).toBe(1);
     expect(telegramCalls(calls)).toHaveLength(0);
   });
 
   it("too_long_message_fails_without_sending", async () => {
     const calls = stubServices();
-    const code = await run(["send", "OOLE-546", "--intro", "x".repeat(5000)], new BufferedOutput());
+    const code = await run(["send", "IIHF-546", "--intro", "x".repeat(5000)], new BufferedOutput());
     expect(code).toBe(1);
     expect(telegramCalls(calls)).toHaveLength(0);
   });
@@ -255,6 +255,6 @@ describe("RunTests", () => {
     stubServices(
       () => new Response('{"ok": false, "description": "Forbidden"}', { status: 403, statusText: "Forbidden" }),
     );
-    expect(await run(["send", "OOLE-546"], new BufferedOutput())).toBe(1);
+    expect(await run(["send", "IIHF-546"], new BufferedOutput())).toBe(1);
   });
 });

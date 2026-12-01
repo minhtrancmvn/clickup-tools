@@ -69,7 +69,7 @@ def update_clickup_task(
     the task:
 
         ---
-        clickup-task-id: OOLE-523
+        clickup-task-id: IIHF-523
         ---
 
     For custom task IDs, set CLICKUP_TEAM_ID in the environment or .env file.

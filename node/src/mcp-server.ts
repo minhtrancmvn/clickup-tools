@@ -192,7 +192,7 @@ const UPDATE_TASK_DESCRIPTION = `Update a ClickUp task description from a Markdo
 By default, the markdown file must contain a frontmatter entry pointing at the task:
 
     ---
-    clickup-task-id: OOLE-523
+    clickup-task-id: IIHF-523
     ---
 
 For custom task IDs, set CLICKUP_TEAM_ID in the environment or .env file. The optional task_id and team_id args override frontmatter/environment values. Local Markdown image and file links are uploaded as task attachments (a file already attached with the same name and size is reused), then rewritten to ClickUp attachment URLs.

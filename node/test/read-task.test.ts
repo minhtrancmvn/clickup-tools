@@ -32,7 +32,7 @@ const TASK_URL = "https://api.clickup.com/api/v2/task/abc123?include_subtasks=tr
 
 describe("ClickUpReadTaskTests", () => {
   it("parse_task_identifier_from_url_with_team_id", () => {
-    expect(parseTaskIdentifier("https://app.clickup.com/t/1234567890/OOLE-523")).toEqual(["OOLE-523", "1234567890"]);
+    expect(parseTaskIdentifier("https://app.clickup.com/t/1234567890/IIHF-523")).toEqual(["IIHF-523", "1234567890"]);
   });
 
   it("parse_task_identifier_from_plain_id", () => {
@@ -40,13 +40,13 @@ describe("ClickUpReadTaskTests", () => {
   });
 
   it("resolve_destination_uses_team_id_from_url_for_custom_id", () => {
-    const destination = resolveDestination("https://app.clickup.com/t/1234567890/OOLE-523");
+    const destination = resolveDestination("https://app.clickup.com/t/1234567890/IIHF-523");
 
-    expect(destination).toEqual(taskDestination("OOLE-523", "1234567890", true));
+    expect(destination).toEqual(taskDestination("IIHF-523", "1234567890", true));
   });
 
   it("resolve_destination_requires_team_id_for_custom_id", () => {
-    expect(() => resolveDestination("OOLE-523")).toThrow();
+    expect(() => resolveDestination("IIHF-523")).toThrow();
   });
 
   it("resolve_destination_supports_internal_task_id_without_team", () => {
@@ -234,7 +234,7 @@ describe("ClickUpReadTaskTests", () => {
   });
 
   it("get_task_comments_uses_custom_task_query_and_limit", async () => {
-    const destination = taskDestination("OOLE-523", "1234567890", true);
+    const destination = taskDestination("IIHF-523", "1234567890", true);
     const calls = stubFetch(() =>
       jsonResponse({ comments: Array.from({ length: 25 }, (_, index) => ({ id: String(index) })) }),
     );
@@ -243,7 +243,7 @@ describe("ClickUpReadTaskTests", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe(
-      "https://api.clickup.com/api/v2/task/OOLE-523/comment?custom_task_ids=true&team_id=1234567890",
+      "https://api.clickup.com/api/v2/task/IIHF-523/comment?custom_task_ids=true&team_id=1234567890",
     );
     expect(calls[0]!.headers.Authorization).toBe("pk_test");
     expect(comments.map((comment) => comment.id)).toEqual(["0", "1"]);
@@ -339,14 +339,14 @@ describe("ClickUpReadTaskTests", () => {
     };
     details = { ...details, timeEntries: [entry] };
 
-    const data = JSON.parse(renderTaskJson(details, { url: "https://app.clickup.com/t/9018/OOLE-1" }));
+    const data = JSON.parse(renderTaskJson(details, { url: "https://app.clickup.com/t/9018/IIHF-1" }));
 
     expect(data.title).toBe("Task Title");
     expect(data.status).toBe("in progress");
     expect(data.tracked_time).toBe("30m (1,800,000 ms)");
     expect(data.tags).toEqual(["bug"]);
     expect(data.outcome).toBe("Shipped");
-    expect(data.url).toBe("https://app.clickup.com/t/9018/OOLE-1");
+    expect(data.url).toBe("https://app.clickup.com/t/9018/IIHF-1");
     expect(data.time_entries).toHaveLength(1);
     expect(data.time_entries[0].user).toBe("Alice");
     expect(data.time_entries[0].start_ms).toBe(1700000000000);
@@ -645,9 +645,9 @@ describe("ClickUpReadTaskTests", () => {
   });
 
   it("mcp_read_clickup_task_passes_args_to_runner", () => {
-    const argv = readTaskArgv({ task_id: "OOLE-523", team_id: "1234567890" });
+    const argv = readTaskArgv({ task_id: "IIHF-523", team_id: "1234567890" });
 
-    expect(argv).toEqual(["--json", "--task-id", "OOLE-523", "--team-id", "1234567890"]);
+    expect(argv).toEqual(["--json", "--task-id", "IIHF-523", "--team-id", "1234567890"]);
     expect(formatToolResult(0, "", "")).toBe("Success.\n");
   });
 
@@ -673,7 +673,7 @@ describe("ClickUpReadTaskTests", () => {
 
   it("mcp_read_clickup_task_passes_comment_options_to_runner", () => {
     const argv = readTaskArgv({
-      task_id: "OOLE-523",
+      task_id: "IIHF-523",
       team_id: "1234567890",
       include_comments: true,
       comment_limit: 5,
@@ -682,7 +682,7 @@ describe("ClickUpReadTaskTests", () => {
     expect(argv).toEqual([
       "--json",
       "--task-id",
-      "OOLE-523",
+      "IIHF-523",
       "--team-id",
       "1234567890",
       "--include-comments",

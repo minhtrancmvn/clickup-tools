@@ -29,7 +29,7 @@ from clickup_tools.send_telegram import (  # noqa: E402
 
 TASK_PAYLOAD = {
     "id": "z94x8ecybd",
-    "custom_id": "OOLE-546",
+    "custom_id": "IIHF-546",
     "name": "[Mobile] [Sign Up] Title <not> enforced & skipped",
     "status": {"status": "to do"},
     "assignees": [{"username": "Khánh Võ"}, {"email": "dev@example.com"}, "bad"],
@@ -45,7 +45,7 @@ class SummarizeAndBuildTests(unittest.TestCase):
     def test_summarize_task_prefers_custom_id(self) -> None:
         summary = summarize_task(TASK_PAYLOAD)
         self.assertEqual(summary, TaskSummary(
-            task_id="OOLE-546",
+            task_id="IIHF-546",
             name="[Mobile] [Sign Up] Title <not> enforced & skipped",
             url="https://app.clickup.com/t/z94x8ecybd",
         ))
@@ -56,19 +56,19 @@ class SummarizeAndBuildTests(unittest.TestCase):
         self.assertEqual(summary.url, "")
 
     def test_build_message_puts_intro_then_one_linked_line_per_task(self) -> None:
-        second = TaskSummary(task_id="OOLE-547", name="Second", url="https://app.clickup.com/t/b")
+        second = TaskSummary(task_id="IIHF-547", name="Second", url="https://app.clickup.com/t/b")
         message = build_message([summarize_task(TASK_PAYLOAD), second], intro="@dev <mới> & cũ")
         self.assertEqual(
             message,
             "@dev &lt;mới&gt; &amp; cũ\n"
-            '1. <a href="https://app.clickup.com/t/z94x8ecybd">OOLE-546</a> '
+            '1. <a href="https://app.clickup.com/t/z94x8ecybd">IIHF-546</a> '
             "[Mobile] [Sign Up] Title &lt;not&gt; enforced &amp; skipped\n"
-            '2. <a href="https://app.clickup.com/t/b">OOLE-547</a> Second',
+            '2. <a href="https://app.clickup.com/t/b">IIHF-547</a> Second',
         )
 
     def test_build_message_without_url_or_intro(self) -> None:
-        task = TaskSummary(task_id="OOLE-1", name="n", url="")
-        self.assertEqual(build_message([task]), "1. OOLE-1 n")
+        task = TaskSummary(task_id="IIHF-1", name="n", url="")
+        self.assertEqual(build_message([task]), "1. IIHF-1 n")
 
 
 class ExtractChatsTests(unittest.TestCase):
@@ -148,67 +148,67 @@ class RunTests(unittest.TestCase):
     def test_dry_run_prints_message_and_does_not_call_telegram(self) -> None:
         stdout = io.StringIO()
         with patch.object(send_telegram, "telegram_call") as call, redirect_stdout(stdout):
-            code = run(["send", "OOLE-546", "--intro", "Hi", "--dry-run"])
+            code = run(["send", "IIHF-546", "--intro", "Hi", "--dry-run"])
         self.assertEqual(code, 0)
         call.assert_not_called()
-        self.assertIn("OOLE-546", stdout.getvalue())
+        self.assertIn("IIHF-546", stdout.getvalue())
         self.assertNotIn("SECRET", stdout.getvalue())
 
     def test_send_posts_html_message_to_env_chat(self) -> None:
         with patch.object(send_telegram, "telegram_call", return_value={"message_id": 9}) as call, redirect_stdout(io.StringIO()):
-            code = run(["send", "OOLE-546", "OOLE-547"])
+            code = run(["send", "IIHF-546", "IIHF-547"])
         self.assertEqual(code, 0)
         token, method, payload = call.call_args.args
         self.assertEqual((token, method), ("123:SECRET", "sendMessage"))
         self.assertEqual(payload["chat_id"], "777")
         self.assertEqual(payload["parse_mode"], "HTML")
         self.assertEqual(payload["link_preview_options"], {"is_disabled": True})
-        self.assertEqual(payload["text"].count("OOLE-546"), 2)
+        self.assertEqual(payload["text"].count("IIHF-546"), 2)
         self.assertNotIn("message_thread_id", payload)
 
     def test_chat_id_flag_overrides_env(self) -> None:
         with patch.object(send_telegram, "telegram_call", return_value={}) as call, redirect_stdout(io.StringIO()):
-            run(["send", "OOLE-546", "--chat-id", "42"])
+            run(["send", "IIHF-546", "--chat-id", "42"])
         self.assertEqual(call.call_args.args[2]["chat_id"], "42")
 
     def test_thread_id_from_env_and_flag(self) -> None:
         self.env["TELEGRAM_THREAD_ID"] = "21"
         with patch.object(send_telegram, "telegram_call", return_value={}) as call, redirect_stdout(io.StringIO()):
-            run(["send", "OOLE-546"])
+            run(["send", "IIHF-546"])
             self.assertEqual(call.call_args.args[2]["message_thread_id"], 21)
-            run(["send", "OOLE-546", "--thread-id", "7"])
+            run(["send", "IIHF-546", "--thread-id", "7"])
             self.assertEqual(call.call_args.args[2]["message_thread_id"], 7)
 
     def test_env_ids_ignore_inline_comments(self) -> None:
         self.env["TELEGRAM_THREAD_ID"] = "21 # topic Bugs"
         self.env["TELEGRAM_CHAT_ID"] = "-100777\t# Oole - Internal"
         with patch.object(send_telegram, "telegram_call", return_value={}) as call, redirect_stdout(io.StringIO()):
-            self.assertEqual(run(["send", "OOLE-546"]), 0)
+            self.assertEqual(run(["send", "IIHF-546"]), 0)
         self.assertEqual(call.call_args.args[2]["message_thread_id"], 21)
         self.assertEqual(call.call_args.args[2]["chat_id"], "-100777")
 
     def test_invalid_thread_id_fails_without_sending(self) -> None:
         with patch.object(send_telegram, "telegram_call") as call, redirect_stdout(io.StringIO()):
-            self.assertEqual(run(["send", "OOLE-546", "--thread-id", "bugs"]), 1)
+            self.assertEqual(run(["send", "IIHF-546", "--thread-id", "bugs"]), 1)
         call.assert_not_called()
 
     def test_missing_chat_id_fails_without_sending(self) -> None:
         self.env.pop("TELEGRAM_CHAT_ID")
         with patch.object(send_telegram, "telegram_call") as call, redirect_stdout(io.StringIO()):
-            code = run(["send", "OOLE-546"])
+            code = run(["send", "IIHF-546"])
         self.assertEqual(code, 1)
         call.assert_not_called()
 
     def test_missing_bot_token_fails_without_sending(self) -> None:
         self.env.pop("TELEGRAM_BOT_TOKEN")
         with patch.object(send_telegram, "telegram_call") as call, redirect_stdout(io.StringIO()):
-            self.assertEqual(run(["send", "OOLE-546"]), 1)
+            self.assertEqual(run(["send", "IIHF-546"]), 1)
             self.assertEqual(run(["chats"]), 1)
         call.assert_not_called()
 
     def test_too_long_message_fails_without_sending(self) -> None:
         with patch.object(send_telegram, "telegram_call") as call, redirect_stdout(io.StringIO()):
-            code = run(["send", "OOLE-546", "--intro", "x" * 5000])
+            code = run(["send", "IIHF-546", "--intro", "x" * 5000])
         self.assertEqual(code, 1)
         call.assert_not_called()
 
@@ -222,7 +222,7 @@ class RunTests(unittest.TestCase):
 
     def test_telegram_error_returns_failure(self) -> None:
         with patch.object(send_telegram, "telegram_call", side_effect=TelegramError("Telegram sendMessage failed: HTTP 403 Forbidden")), redirect_stdout(io.StringIO()):
-            self.assertEqual(run(["send", "OOLE-546"]), 1)
+            self.assertEqual(run(["send", "IIHF-546"]), 1)
 
 
 if __name__ == "__main__":

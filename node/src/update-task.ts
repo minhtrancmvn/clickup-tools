@@ -253,14 +253,14 @@ options:
 
 examples:
   clickup-update-task notes.md
-  clickup-update-task --task-id OOLE-523 notes.md
-  clickup-update-task --task-id OOLE-523 --team-id 1234567890 notes.md
+  clickup-update-task --task-id IIHF-523 notes.md
+  clickup-update-task --task-id IIHF-523 --team-id 1234567890 notes.md
   clickup-update-task notes.md --no-rich-links
 
 metadata:
   When no task ID is provided, the destination is read from front matter:
     ---
-    clickup-task-id: OOLE-523
+    clickup-task-id: IIHF-523
     ---
 
   For custom task IDs, set CLICKUP_TEAM_ID in .env, or override with:
@@ -311,7 +311,7 @@ export function resolveDestination(
   if (!resolvedTaskId) {
     throw new ValueError(
       `No clickup-task-id metadata found in ${pyRepr(markdownFile)}. ` +
-        "Add front matter like: clickup-task-id: OOLE-523",
+        "Add front matter like: clickup-task-id: IIHF-523",
     );
   }
 

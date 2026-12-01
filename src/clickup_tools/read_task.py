@@ -130,11 +130,11 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 examples:
-  clickup-read-task --task-id OOLE-523
-  clickup-read-task --task-id OOLE-523 --team-id 1234567890
-  clickup-read-task https://app.clickup.com/t/1234567890/OOLE-523
-  clickup-read-task --task-id OOLE-523 --json
-  clickup-read-task --task-id OOLE-523 --include-comments --comment-limit 10
+  clickup-read-task --task-id IIHF-523
+  clickup-read-task --task-id IIHF-523 --team-id 1234567890
+  clickup-read-task https://app.clickup.com/t/1234567890/IIHF-523
+  clickup-read-task --task-id IIHF-523 --json
+  clickup-read-task --task-id IIHF-523 --include-comments --comment-limit 10
 
 metadata:
   When no task is provided, the task is read from CLICKUP_TASK_ID in .env.

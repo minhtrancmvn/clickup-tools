@@ -210,8 +210,8 @@ Comment IDs are printed when a comment is posted, and returned as "id" by
 clickup-read-task --json --include-comments.
 
 examples:
-  clickup-comment OOLE-523 --text 'Deployed to **staging**, see [run](https://ci/1)'
-  clickup-comment OOLE-523 --file update.md
+  clickup-comment IIHF-523 --text 'Deployed to **staging**, see [run](https://ci/1)'
+  clickup-comment IIHF-523 --file update.md
   clickup-comment --file update.md     # task from the file's clickup-task-id
   clickup-comment --edit 90160123456789 --text 'Deployed to **production**'
 `,

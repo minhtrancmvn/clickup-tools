@@ -64,9 +64,9 @@ describe("clickup-comment", () => {
     const calls = stubFetch(() => jsonResponse({ id: "458", hist_id: "h", date: 1 }));
     const io = new BufferedOutput();
 
-    expect(await runComment(["OOLE-1", "--text", "Done **now**", "--notify-all"], io)).toBe(0);
+    expect(await runComment(["IIHF-1", "--text", "Done **now**", "--notify-all"], io)).toBe(0);
 
-    expect(calls[0]!.url).toBe("https://api.clickup.com/api/v2/task/OOLE-1/comment?custom_task_ids=true&team_id=9018");
+    expect(calls[0]!.url).toBe("https://api.clickup.com/api/v2/task/IIHF-1/comment?custom_task_ids=true&team_id=9018");
     expect(bodyJson(calls[0]!)).toEqual({
       comment: [
         { text: "Done ", attributes: {} },
@@ -135,7 +135,7 @@ describe("clickup-comment", () => {
   it("edits_from_a_file_ignoring_its_task_front_matter", async () => {
     vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
     const file = path.join(tempDir(), "note.md");
-    fs.writeFileSync(file, "---\nclickup-task-id: OOLE-1\n---\nFixed\n");
+    fs.writeFileSync(file, "---\nclickup-task-id: IIHF-1\n---\nFixed\n");
     const calls = stubFetch(() => jsonResponse({}));
 
     expect(await runComment(["--edit", "77", "--file", file], new BufferedOutput())).toBe(0);
@@ -204,12 +204,12 @@ describe("clickup-send-chat", () => {
     expect(
       buildChatMessage(
         [
-          { taskId: "OOLE-1", name: "Fix *login*", url: "https://app.clickup.com/t/86a" },
-          { taskId: "OOLE-2", name: "No url", url: "" },
+          { taskId: "IIHF-1", name: "Fix *login*", url: "https://app.clickup.com/t/86a" },
+          { taskId: "IIHF-2", name: "No url", url: "" },
         ],
         { intro: "@dev please check" },
       ),
-    ).toBe("@dev please check\n\n1. [OOLE-1](https://app.clickup.com/t/86a) Fix \\*login\\*\n2. OOLE-2 No url");
+    ).toBe("@dev please check\n\n1. [IIHF-1](https://app.clickup.com/t/86a) Fix \\*login\\*\n2. IIHF-2 No url");
   });
 
   it("lists_channels_across_pages", async () => {
@@ -234,15 +234,15 @@ describe("clickup-send-chat", () => {
     vi.stubEnv("CLICKUP_TEAM_ID", "9018");
     vi.stubEnv("CLICKUP_CHAT_CHANNEL_ID", "c1  # team channel");
     const calls = stubFetch((call) =>
-      call.method === "POST" ? jsonResponse({ id: "m1" }) : jsonResponse({ id: "86a", custom_id: "OOLE-1", name: "Fix", url: "https://u" }),
+      call.method === "POST" ? jsonResponse({ id: "m1" }) : jsonResponse({ id: "86a", custom_id: "IIHF-1", name: "Fix", url: "https://u" }),
     );
     const io = new BufferedOutput();
 
-    expect(await runChat(["send", "OOLE-1", "--intro", "Today"], io)).toBe(0);
+    expect(await runChat(["send", "IIHF-1", "--intro", "Today"], io)).toBe(0);
 
     const post = calls.find((call) => call.method === "POST")!;
     expect(post.url).toBe("https://api.clickup.com/api/v3/workspaces/9018/chat/channels/c1/messages");
-    expect(bodyJson(post)).toEqual({ type: "message", content: "Today\n\n1. [OOLE-1](https://u) Fix", content_format: "text/md" });
+    expect(bodyJson(post)).toEqual({ type: "message", content: "Today\n\n1. [IIHF-1](https://u) Fix", content_format: "text/md" });
     expect(io.out).toContain("Sent 1 task(s) to channel c1 (message m1)");
   });
 

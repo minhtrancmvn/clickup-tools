@@ -130,7 +130,7 @@ ClickUp task ID, custom task ID, or task URL to `read_clickup_task`. For example
 
 ```text
 Use update_clickup_task with file_path="/absolute/path/to/spec.md".
-Use read_clickup_task with task_id="OOLE-523".
+Use read_clickup_task with task_id="IIHF-523".
 ```
 
 ## Tools
@@ -176,8 +176,8 @@ API. The task description is replaced with the Markdown body.
 
 ```sh
 ./clickup-update-task.py task.md
-./clickup-update-task.py --task-id OOLE-523 task.md
-./clickup-update-task.py --task-id OOLE-523 --team-id your_team_id task.md
+./clickup-update-task.py --task-id IIHF-523 task.md
+./clickup-update-task.py --task-id IIHF-523 --team-id your_team_id task.md
 ./clickup-update-task.py task.md --no-rich-links
 ```
 
@@ -186,13 +186,13 @@ only the file path:
 
 ```markdown
 ---
-clickup-task-id: OOLE-523
+clickup-task-id: IIHF-523
 ---
 
 # Task Description
 ```
 
-For custom task IDs such as `OOLE-523`, set `CLICKUP_TEAM_ID` in `.env`. You can
+For custom task IDs such as `IIHF-523`, set `CLICKUP_TEAM_ID` in `.env`. You can
 also use `clickup-team-id` in front matter or pass `--team-id` for one-off
 overrides.
 
@@ -222,9 +222,9 @@ with a cycle guard). Task checklists and their completed or open items are
 included from the task response, without a separate request.
 
 ```sh
-./clickup-read-task.py --task-id OOLE-523
-./clickup-read-task.py --task-id OOLE-523 --team-id your_team_id
-./clickup-read-task.py 'https://app.clickup.com/t/your_team_id/OOLE-523'
+./clickup-read-task.py --task-id IIHF-523
+./clickup-read-task.py --task-id IIHF-523 --team-id your_team_id
+./clickup-read-task.py 'https://app.clickup.com/t/your_team_id/IIHF-523'
 ```
 
 When no task is given, the task is read from `CLICKUP_TASK_ID` in `.env`:
@@ -237,14 +237,14 @@ Pass `--json` to emit an AI-ready JSON document instead of human-readable text.
 The status lines and URL footer are suppressed so stdout is a single JSON object:
 
 ```sh
-./clickup-read-task.py --task-id OOLE-523 --json
+./clickup-read-task.py --task-id IIHF-523 --json
 ```
 
 Include up to 20 recent comments with `--include-comments`. Use
 `--comment-limit` to request 1-25 comments; comments remain newest first:
 
 ```sh
-./clickup-read-task.py --task-id OOLE-523 --json --include-comments --comment-limit 10
+./clickup-read-task.py --task-id IIHF-523 --json --include-comments --comment-limit 10
 ```
 
 The JSON object has these keys: `title`, `status`, `description`,
@@ -259,7 +259,7 @@ includes `comments` (each with `id`, `user`, `date`, `date_ms`, `text`, and
 `resolved`). A comment API failure adds `comments_note` without failing the
 task read.
 
-For custom task IDs such as `OOLE-523`, set `CLICKUP_TEAM_ID` in `.env`, pass
+For custom task IDs such as `IIHF-523`, set `CLICKUP_TEAM_ID` in `.env`, pass
 `--team-id`, or use a task URL that includes the team/workspace ID. Internal
 ClickUp task IDs do not require a team ID.
 
@@ -288,9 +288,9 @@ A bot can only message someone who has opened the bot and pressed Start. In a gr
 Preview the message without sending it, then send it:
 
 ```sh
-./clickup-send-telegram.py send OOLE-546 OOLE-547 --intro "@developer" --dry-run
-./clickup-send-telegram.py send OOLE-546 OOLE-547 --intro "@developer"
-./clickup-send-telegram.py send OOLE-546 --chat-id 123456789 --thread-id 21
+./clickup-send-telegram.py send IIHF-546 IIHF-547 --intro "@developer" --dry-run
+./clickup-send-telegram.py send IIHF-546 IIHF-547 --intro "@developer"
+./clickup-send-telegram.py send IIHF-546 --chat-id 123456789 --thread-id 21
 ```
 
 `--chat-id` overrides `TELEGRAM_CHAT_ID`. In a group with topics, `--thread-id` (or `TELEGRAM_THREAD_ID`) posts in that topic; without either, the message goes to General. A topic link such as `https://t.me/c/1234567890/21` ends in its topic ID (`21`). Custom task IDs need `CLICKUP_TEAM_ID` or `--team-id`, as with `clickup-read-task`. The bot token is never printed, and error messages leave out the request URL because it contains the token.

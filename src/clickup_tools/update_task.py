@@ -92,14 +92,14 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="""
 examples:
   clickup-update-task notes.md
-  clickup-update-task --task-id OOLE-523 notes.md
-  clickup-update-task --task-id OOLE-523 --team-id 1234567890 notes.md
+  clickup-update-task --task-id IIHF-523 notes.md
+  clickup-update-task --task-id IIHF-523 --team-id 1234567890 notes.md
   clickup-update-task notes.md --no-rich-links
 
 metadata:
   When no task ID is provided, the destination is read from front matter:
     ---
-    clickup-task-id: OOLE-523
+    clickup-task-id: IIHF-523
     ---
 
   For custom task IDs, set CLICKUP_TEAM_ID in .env, or override with:
@@ -151,7 +151,7 @@ def resolve_destination(
     if not resolved_task_id:
         raise ValueError(
             f"No clickup-task-id metadata found in {markdown_file!r}. "
-            "Add front matter like: clickup-task-id: OOLE-523"
+            "Add front matter like: clickup-task-id: IIHF-523"
         )
 
     custom_task_id = is_custom_task_id(resolved_task_id)

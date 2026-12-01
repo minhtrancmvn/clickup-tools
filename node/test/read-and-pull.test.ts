@@ -248,7 +248,7 @@ describe("pull: pages", () => {
 describe("pull: tasks", () => {
   const TASK = {
     id: "86x1",
-    custom_id: "OOLE-7",
+    custom_id: "IIHF-7",
     team_id: "9018",
     name: "Fix login",
     status: { status: "review" },
@@ -267,13 +267,13 @@ describe("pull: tasks", () => {
     const calls = stubFetch(() => jsonResponse(TASK));
     const io = new BufferedOutput();
 
-    expect(await runPullTask(["OOLE-7"], io)).toBe(0);
+    expect(await runPullTask(["IIHF-7"], io)).toBe(0);
 
     expect(calls[0]!.url).toBe(
-      "https://api.clickup.com/api/v2/task/OOLE-7?include_markdown_description=true&custom_task_ids=true&team_id=9018",
+      "https://api.clickup.com/api/v2/task/IIHF-7?include_markdown_description=true&custom_task_ids=true&team_id=9018",
     );
     expect(io.out).toBe(
-      "---\nclickup-task-id: OOLE-7\nclickup-team-id: 9018\noutcome: Fixed: token refresh\nstatus: review\npriority: urgent\npoints: 2\ntime_estimate: 1h 30m\n---\n\n# Fix login\n\n## Steps\n\n1. Open\n2. Login\n",
+      "---\nclickup-task-id: IIHF-7\nclickup-team-id: 9018\noutcome: Fixed: token refresh\nstatus: review\npriority: urgent\npoints: 2\ntime_estimate: 1h 30m\n---\n\n# Fix login\n\n## Steps\n\n1. Open\n2. Login\n",
     );
     expect(io.err).toContain("Start and due dates are not written");
   });
@@ -295,15 +295,15 @@ describe("pull: tasks", () => {
     vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
     vi.stubEnv("CLICKUP_OUTCOME_FIELD_ID", "f1");
     stubFetch(() => jsonResponse(TASK));
-    const file = path.join(tempDir(), "OOLE-7.md");
-    expect(await runPullTask(["OOLE-7", "--team-id", "9018", "-o", file], new BufferedOutput())).toBe(0);
+    const file = path.join(tempDir(), "IIHF-7.md");
+    expect(await runPullTask(["IIHF-7", "--team-id", "9018", "-o", file], new BufferedOutput())).toBe(0);
 
     const calls = stubFetch(() => jsonResponse({}));
     expect(await runUpdateTask([file, "--no-rich-links"], new BufferedOutput())).toBe(0);
 
     expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
-      "PUT https://api.clickup.com/api/v2/task/OOLE-7?custom_task_ids=true&team_id=9018",
-      "POST https://api.clickup.com/api/v2/task/OOLE-7/field/f1?custom_task_ids=true&team_id=9018",
+      "PUT https://api.clickup.com/api/v2/task/IIHF-7?custom_task_ids=true&team_id=9018",
+      "POST https://api.clickup.com/api/v2/task/IIHF-7/field/f1?custom_task_ids=true&team_id=9018",
     ]);
     expect(bodyJson(calls[0]!)).toEqual({
       markdown_content: "## Steps\n\n1. Open\n2. Login\n",
@@ -322,7 +322,7 @@ describe("pull: MCP tools", () => {
     expect(pullPageArgv({ page_url: PAGE_URL })).toEqual([PAGE_URL]);
     expect(pullPageArgv({ page_url: PAGE_URL, file_path: "/tmp/a.md", overwrite: true })).toEqual([PAGE_URL, "--output", "/tmp/a.md", "--force"]);
     expect(pullTaskArgv({})).toEqual([]);
-    expect(pullTaskArgv({ task_id: "OOLE-7", team_id: "9", file_path: "t.md" })).toEqual(["OOLE-7", "--team-id", "9", "--output", "t.md"]);
+    expect(pullTaskArgv({ task_id: "IIHF-7", team_id: "9", file_path: "t.md" })).toEqual(["IIHF-7", "--team-id", "9", "--output", "t.md"]);
   });
 
   it("returns_markdown_when_no_file_path", async () => {

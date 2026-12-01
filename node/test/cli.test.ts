@@ -22,9 +22,9 @@ const SPEC: CliSpec = {
 
 describe("parseCli (argparse semantics)", () => {
   it("expands_unique_long_option_prefixes", () => {
-    const parsed = parseCli(SPEC, ["--task=OOLE-1", "--no-o", "file"], new BufferedOutput());
+    const parsed = parseCli(SPEC, ["--task=IIHF-1", "--no-o", "file"], new BufferedOutput());
     expect(parsed).toMatchObject({
-      values: { "task-id": "OOLE-1", "no-open": true },
+      values: { "task-id": "IIHF-1", "no-open": true },
       positionals: ["file"],
       optionOrder: ["task-id", "no-open"],
       extras: [],

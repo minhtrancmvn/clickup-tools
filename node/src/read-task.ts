@@ -179,12 +179,12 @@ options:
                         Maximum comments to include (1-${MAX_COMMENT_LIMIT}, default: ${DEFAULT_COMMENT_LIMIT})
 
 examples:
-  clickup-read-task --task-id OOLE-523
-  clickup-read-task --task-id OOLE-523 --team-id 1234567890
-  clickup-read-task https://app.clickup.com/t/1234567890/OOLE-523
-  clickup-read-task --task-id OOLE-523 --json
-  clickup-read-task --task-id OOLE-523 --include-comments --comment-limit 10
-  clickup-read-task --task-id OOLE-523 --json --include-replies
+  clickup-read-task --task-id IIHF-523
+  clickup-read-task --task-id IIHF-523 --team-id 1234567890
+  clickup-read-task https://app.clickup.com/t/1234567890/IIHF-523
+  clickup-read-task --task-id IIHF-523 --json
+  clickup-read-task --task-id IIHF-523 --include-comments --comment-limit 10
+  clickup-read-task --task-id IIHF-523 --json --include-replies
 
 metadata:
   When no task is provided, the task is read from CLICKUP_TASK_ID in .env.
