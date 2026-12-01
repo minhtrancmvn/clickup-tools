@@ -41,7 +41,8 @@ import {
   type Output,
   type ParsedCli,
 } from "./common.js";
-import { cleanMetadataValue, getApiToken } from "./env.js";
+import { buildDocUrl, createDoc, parseDocLocation, type DocLocation } from "./docs.js";
+import { cleanMetadataValue, getApiToken, getEnvValue } from "./env.js";
 
 const URL_PATTERNS = [
   /app\.clickup\.com\/([^/]+)\/v\/dc\/([^/?#]+)\/([^/?#]+)/,
@@ -211,6 +212,11 @@ metadata:
     clickup-page: https://app.clickup.com/123/v/dc/abc/xyz
     ---
 
+  Without clickup-page, clickup-doc: <Doc URL> creates a new page in that Doc,
+  and clickup-location: <Space, Folder or List URL> (or space:ID, folder:ID,
+  list:ID, workspace) creates a new Doc. The # heading names the new page (and
+  Doc), and the new URLs are written back into the file.
+
 authentication:
   export CLICKUP_API_TOKEN=pk_...
   https://app.clickup.com/settings/apps
@@ -365,6 +371,17 @@ export function readCreatePageTarget(filePath: string): CreatePageTarget | null 
   const [workspaceId, docId] = parseDocUrl(metadata["clickup-doc"]);
   const parent = (metadata["clickup-parent-page"] ?? "").trim();
   return { workspaceId, docId, parentPageId: parent.startsWith("http") ? parsePageUrl(parent)[2] : parent };
+}
+
+/**
+ * Where a new Doc goes: clickup-location (a Space, Folder or List) when the
+ * file has neither clickup-doc nor clickup-page; otherwise null.
+ */
+export function readCreateDocTarget(filePath: string): DocLocation | null {
+  const [metadata] = parseFrontMatter(readMarkdown(filePath));
+  if (metadata["clickup-page"] || metadata["clickup-doc"] || !metadata["clickup-location"]) return null;
+  const workspaceId = (metadata["clickup-team-id"] ?? "").trim() || getEnvValue("CLICKUP_TEAM_ID").trim();
+  return parseDocLocation(metadata["clickup-location"], workspaceId);
 }
 
 /** Create a page in a Doc and return its ID. */
@@ -738,11 +755,16 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
   let pageId: string;
   let markdownFile: string;
   let createTarget: CreatePageTarget | null = null;
+  let createDocLocation: DocLocation | null = null;
   try {
-    // A file with clickup-doc but no clickup-page creates a new page in that Doc.
+    // A file with clickup-location but no clickup-doc/clickup-page creates a new Doc,
+    // and one with clickup-doc but no clickup-page creates a new page in that Doc.
     const fileOnly = !args.file && !args.urlOrFile.startsWith("http") && !(args.workspaceId && args.docId && args.pageId);
-    createTarget = fileOnly ? readCreatePageTarget(args.urlOrFile) : null;
-    if (createTarget) {
+    createDocLocation = fileOnly ? readCreateDocTarget(args.urlOrFile) : null;
+    createTarget = fileOnly && !createDocLocation ? readCreatePageTarget(args.urlOrFile) : null;
+    if (createDocLocation) {
+      [workspaceId, docId, pageId, markdownFile] = [createDocLocation.workspaceId, "", "", args.urlOrFile];
+    } else if (createTarget) {
       [workspaceId, docId, pageId, markdownFile] = [createTarget.workspaceId, createTarget.docId, "", args.urlOrFile];
     } else {
       [workspaceId, docId, pageId, markdownFile] = resolveArgs(args);
@@ -774,7 +796,9 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
 
   const content = prepared.content;
   info(io, `File   : ${pyResolve(markdownFile)} (${formatThousands(pyLen(content))} chars)`);
-  if (createTarget) {
+  if (createDocLocation) {
+    info(io, `Target : workspace=${workspaceId}  (new Doc in ${createDocLocation.kind} ${createDocLocation.id})`);
+  } else if (createTarget) {
     const parent = createTarget.parentPageId ? `  parent=${createTarget.parentPageId}` : "";
     info(io, `Target : workspace=${workspaceId}  doc=${docId}  (new page${parent})`);
   } else {
@@ -795,7 +819,7 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
   }
 
   const editMode = getEditMode(options);
-  info(io, `Mode   : ${createTarget ? "create" : editMode}`);
+  info(io, `Mode   : ${createTarget || createDocLocation ? "create" : editMode}`);
 
   const [title, body] = extractTitle(content);
   if (title) {
@@ -804,13 +828,27 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
   if (prepared.subtitle) {
     info(io, `Subtitle: ${prepared.subtitle}`);
   }
-  if (createTarget && !title) {
-    err(io, "A new page needs a name: start the Markdown with a `# Page name` heading.");
+  if ((createTarget || createDocLocation) && !title) {
+    err(io, `A new ${createDocLocation ? "Doc" : "page"} needs a name: start the Markdown with a \`# Name\` heading.`);
     return 1;
   }
   print(io);
 
   try {
+    if (createDocLocation) {
+      docId = await createDoc(createDocLocation, title!, apiToken);
+      // Record the Doc first so a re-run adds the page to it instead of creating another Doc.
+      const docUrl = buildDocUrl(workspaceId, docId);
+      try {
+        setFrontMatterValues(markdownFile, [["clickup-doc", docUrl]]);
+      } catch (writeError) {
+        err(io, `Doc created at ${docUrl}, but saving clickup-doc to ${markdownFile} failed: ${errorMessage(writeError)}`);
+        err(io, "Add that clickup-doc line to the front matter yourself before running again.");
+        return 1;
+      }
+      info(io, `Doc    : ${docUrl}`);
+      createTarget = { workspaceId, docId, parentPageId: "" };
+    }
     if (createTarget) {
       pageId = await createPage(createTarget, { name: title!, content: body, subTitle: prepared.subtitle }, apiToken);
       // Record the page first so a re-run updates it instead of creating another.
@@ -838,8 +876,8 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
   const pageUrl = buildPageUrl(workspaceId, docId, pageId);
   print(io);
   if (createTarget) {
-    ok(io, "Page created");
-    ok(io, `Saved clickup-page to ${markdownFile}`);
+    ok(io, createDocLocation ? "Doc and page created" : "Page created");
+    ok(io, `Saved ${createDocLocation ? "clickup-doc and clickup-page" : "clickup-page"} to ${markdownFile}`);
   } else {
     ok(io, `Page updated (${editMode})`);
   }
