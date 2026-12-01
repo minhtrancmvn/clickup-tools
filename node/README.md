@@ -14,7 +14,7 @@ For the MCP server, set both as environment variables in your MCP client's serve
 
 ## MCP setup
 
-The server speaks MCP over stdio and exposes seven tools: `update_clickup_page`, `update_clickup_task`, `read_clickup_task`, `pull_clickup_page`, `pull_clickup_task`, `add_clickup_comment` and `edit_clickup_comment`.
+The server speaks MCP over stdio and exposes nine tools: `update_clickup_page`, `update_clickup_task`, `read_clickup_task`, `pull_clickup_page`, `pull_clickup_task`, `add_clickup_comment`, `edit_clickup_comment`, `move_clickup_task` and `find_clickup_docs`.
 
 ### Claude Code
 
@@ -87,10 +87,12 @@ The first `npx` start downloads the package. To start faster, install it globall
 | `update_clickup_page` | `file_path` (required), `no_open` (default `true`), `allow_local_media` (default `false`) |
 | `update_clickup_task` | `file_path` (required), `task_id`, `team_id`, `no_rich_links` (default `false`) |
 | `read_clickup_task` | `task_id` (falls back to `CLICKUP_TASK_ID`), `team_id`, `include_comments` (default `false`), `include_replies` (default `false`), `comment_limit` (1-100, default `20`) |
-| `pull_clickup_page` | `page_url` (required), `file_path` (omit to get the Markdown back), `overwrite` (default `false`) |
+| `pull_clickup_page` | `page_url` (required; a page URL, or a Doc URL), `file_path` (omit to get the Markdown back), `overwrite` (default `false`), `page_name` (with a Doc URL), `dir_path` (with a Doc URL: write every page) |
 | `pull_clickup_task` | `task_id` (falls back to `CLICKUP_TASK_ID`), `team_id`, `file_path` (omit to get the Markdown back), `overwrite` (default `false`) |
-| `add_clickup_comment` | `task_id`, `team_id`, `text` or `file_path` (Markdown), `notify_all` (default `false`) |
-| `edit_clickup_comment` | `comment_id` (required), `text` or `file_path` (Markdown) |
+| `add_clickup_comment` | `task_id`, `team_id`, `text` or `file_path` (Markdown), `notify_all` (default `false`), `assignee` (user ID) |
+| `edit_clickup_comment` | `comment_id` (required), `text` or `file_path` (Markdown), `resolved` (`true`/`false`; omit to keep), `assignee` (user ID) |
+| `move_clickup_task` | `task_id` (required), `list` (required; List ID or URL), `team_id`, `status`, `move_custom_fields` (default `false`) |
+| `find_clickup_docs` | `name` (text the Doc name contains), `team_id`, `include_archived` (default `false`) |
 
 Pass absolute Markdown paths to the update tools. `read_clickup_task` returns the same JSON document as `clickup-read-task --json`. Each tool returns text that starts with `Success.` or `Error (exit code N).` followed by the command output.
 
@@ -128,6 +130,8 @@ Supported URLs are `https://app.clickup.com/{workspace_id}/v/dc/{doc_id}/{page_i
 
 To create a new page, use `clickup-doc: <Doc URL>` instead of `clickup-page` (add `clickup-parent-page: <page ID or URL>` for a sub-page). The file needs a `# Page name` heading; after the page is created, its `clickup-page` URL is written back into the front matter, so the next run updates it.
 
+To create a new Doc, use `clickup-location:` with a Space, Folder or List URL (or `space:ID`, `folder:ID`, `list:ID`, or `workspace`) and neither `clickup-doc` nor `clickup-page`. The `# heading` names the Doc and its first page. `clickup-doc` is written back as soon as the Doc exists and `clickup-page` once the page does, so a re-run after a failure adds the page to the same Doc instead of creating another.
+
 ### `clickup-update-task`
 
 Replaces a task description with the Markdown body.
@@ -141,9 +145,29 @@ clickup-update-task task.md --no-rich-links
 
 The first `# Heading` line becomes the task name and is removed from the description. Local image and file links such as `![flow](flow.gif)` are uploaded as task attachments and rewritten to the attachment URLs. A file that is already attached to the task with the same name and size is reused instead of uploaded again.
 
-Front matter can also set task fields: `status`, `priority` (`urgent`, `high`, `normal`, `low`, `none` or 1-4), `points`, `time_estimate` (`2h`, `45m`, `1h 30m`), and `start_date` / `due_date` (`2026-11-20` for a date, `2026-11-20 14:00` for a local time, or an ISO timestamp with a time zone). Invalid values stop the update before anything is sent.
+Front matter can also set task fields: `status`, `priority` (`urgent`, `high`, `normal`, `low`, `none` or 1-4), `points`, `time_estimate` (`2h`, `45m`, `1h 30m`), `start_date` / `due_date` (`2026-11-20` for a date, `2026-11-20 14:00` for a local time, or an ISO timestamp with a time zone), and `task_type` (a task type name such as `Bug`, `Task`, or its numeric ID). Invalid values stop the update before anything is sent.
+
+`time_estimate_by_user` sets per-assignee estimates, for example `Ann=2h, bo@example.com=1h 30m, unassigned=30m`. Each name must be one of the task's assignees (username, email or user ID), or `unassigned`; up to 10 entries. ClickUp offers this on the Business plan and above.
 
 To create a new task, use `clickup-list: <List ID or URL>` instead of `clickup-task-id` (add `clickup-parent-task: <task ID>` to make it a subtask). The file needs a `# Task name` heading. The task is created, its `clickup-task-id` is written back into the front matter straight away (so a failure later can't create a duplicate on the next run), and then the normal update runs.
+
+These keys are sent when the task is created, and only then:
+
+```markdown
+---
+clickup-list: https://app.clickup.com/123/v/li/901801482831
+task_type: Bug
+tags: frontend, regression
+links_to: IIHF-12
+group_assignees: Design, @qa
+field.Severity: High
+field.Areas: UI, API
+field.Review by: 2026-11-20
+check_required_custom_fields: true
+---
+```
+
+`field.<name>` sets the List's Custom Field with that name: text, email, URL and phone fields take the text, number and currency fields a number, rating fields a whole number, checkboxes `true`/`false`, date fields a date like the ones above, dropdowns an option name, and label fields comma-separated option names. `group_assignees` takes User Group names, `@handles` or IDs. `check_required_custom_fields: true` makes ClickUp refuse the task when a required Custom Field is missing. Every name is looked up before the task is created, so a typo fails without creating anything. On an existing task these keys are left unchanged and the output says so.
 
 Sections headed `## Checklist` or `## Checklist: Name` become ClickUp checklists on the task and are left out of the description:
 
@@ -159,7 +183,7 @@ Indent an item to nest it under the one above. Checklists and items are matched 
 
 ### `clickup-read-task`
 
-Prints the title, status, description (as Markdown), time estimate, tracked time, tags, the `Outcome` custom field, assignees, priority, start and due dates, points, List, parent task, dependencies, linked tasks, attachments, time in each status (when the Time in Status ClickApp is on), time entries, checklists and the full subtask tree. Subtasks are fetched recursively, up to 10 levels deep; if part of the tree can't be loaded, the affected subtask says so instead of silently showing no children.
+Prints the title, status, description (as Markdown), time estimate, tracked time, tags, the `Outcome` custom field, task type, assignees, group assignees, watchers, priority, start and due dates, points, done date, whether the task is archived, List and any other Lists the task is in, parent and top-level parent task, dependencies, linked tasks, attachments, time in each status (when the Time in Status ClickApp is on), time entries, checklists and the full subtask tree. Subtasks are fetched recursively, up to 10 levels deep; if part of the tree can't be loaded, the affected subtask says so instead of silently showing no children.
 
 ```sh
 clickup-read-task IIHF-523
@@ -169,7 +193,7 @@ clickup-read-task --task-id IIHF-523 --json --include-comments --comment-limit 1
 clickup-read-task --task-id IIHF-523 --json --include-replies
 ```
 
-With no task given, it reads `CLICKUP_TASK_ID`. `--json` prints a single JSON object with `title`, `status`, `description`, `time_estimate`, `tracked_time`, `tags`, `outcome`, `assignees`, `priority`, `start_date` / `start_date_ms`, `due_date` / `due_date_ms`, `points`, `parent`, `list`, `dependencies` (`waiting_on`, `blocking`), `linked_tasks`, `attachments`, `time_in_status`, `checklists`, `time_entries`, `has_subtasks`, `subtask_count`, `subtasks`, `url` and, with `--include-comments`, `comments`. Each comment has a `reply_count`; `--include-replies` also returns each comment's threaded `replies`. `--comment-limit` accepts 1-100 (ClickUp returns 25 per page, so larger limits make more requests). When part of the subtask tree failed to load, the object has `subtasks_incomplete: true` and the affected subtask a `subtasks_note`.
+With no task given, it reads `CLICKUP_TASK_ID`. `--json` prints a single JSON object with `title`, `status`, `description`, `time_estimate`, `tracked_time`, `tags`, `outcome`, `task_type` (`id` and `name`; `0` is the default `Task`), `assignees`, `group_assignees`, `watchers`, `priority`, `start_date` / `start_date_ms`, `due_date` / `due_date_ms`, `points`, `date_done` / `date_done_ms`, `archived`, `parent`, `top_level_parent`, `list`, `locations` (other Lists the task is in), `dependencies` (`waiting_on`, `blocking`), `linked_tasks`, `attachments`, `time_in_status`, `checklists`, `time_entries`, `has_subtasks`, `subtask_count`, `subtasks`, `url` and, with `--include-comments`, `comments`. Comment text is Markdown rebuilt from ClickUp's rich text, so links, code, lists, @mentions and emoji survive and the text can be edited and posted back with `clickup-comment --edit`. Each comment has a `reply_count`; `--include-replies` also returns each comment's threaded `replies`. `--comment-limit` accepts 1-100 (ClickUp returns 25 per page, so larger limits make more requests). When part of the subtask tree failed to load, the object has `subtasks_incomplete: true` and the affected subtask a `subtasks_note`.
 
 ### `clickup-pull-page` and `clickup-pull-task`
 
@@ -181,7 +205,18 @@ clickup-pull-task IIHF-523 -o IIHF-523.md
 clickup-pull-task IIHF-523 > IIHF-523.md      # without -o, the Markdown goes to standard output
 ```
 
-A pulled page has `clickup-page` (and `subtitle`) front matter, the page name as a `# heading`, then the content. A pulled task has `clickup-task-id` (plus `clickup-team-id` for custom IDs), `outcome`, `status`, `priority`, `points` and `time_estimate`, the task name as a `# heading`, then the Markdown description and one `## Checklist: Name` section per checklist. Start and due dates are left out because ClickUp doesn't report whether they include a time, so pushing them back could change them. An existing file is never replaced unless you pass `--force`.
+Give `clickup-pull-page` a Doc URL (without the page) to work with the whole Doc:
+
+```sh
+clickup-pull-page 'https://app.clickup.com/123/v/dc/doc-id'                         # list the page tree
+clickup-pull-page 'https://app.clickup.com/123/v/dc/doc-id' --page Setup -o setup.md
+clickup-pull-page 'https://app.clickup.com/123/v/dc/doc-id' --page 'Setup / Install'
+clickup-pull-page 'https://app.clickup.com/123/v/dc/doc-id' --dir handbook/          # every page, one file each
+```
+
+`--page` matches a page name, or a `Parent / Child` path when names repeat; an ambiguous name fails and lists the matching paths. `--dir` writes `01-intro.md`, `02-setup.md`, `02-01-install.md` and so on, each with its own `clickup-page` front matter, and refuses to replace existing files without `--force`.
+
+A pulled page has `clickup-page` (and `subtitle`) front matter, the page name as a `# heading`, then the content. A pulled task has `clickup-task-id` (plus `clickup-team-id` for custom IDs), `outcome`, `task_type` (unless it is the default `Task`), `status`, `priority`, `points` and `time_estimate`, the task name as a `# heading`, then the Markdown description and one `## Checklist: Name` section per checklist. Start and due dates are left out because ClickUp doesn't report whether they include a time, so pushing them back could change them. An existing file is never replaced unless you pass `--force`.
 
 ### `clickup-comment`
 
@@ -197,6 +232,36 @@ clickup-comment --edit 90160123456789 --text 'Deployed to **production**'
 Supported: `**bold**`, `*italic*`, `` `code` ``, `[links](https://...)`, bulleted, numbered and `- [ ]` checklist items (indent to nest), and fenced code blocks. Headings are posted as bold lines; other Markdown is posted as plain text. The file's front matter is not posted. Text that starts with `-` needs the `--text=- item` form.
 
 `--edit COMMENT_ID` replaces the content of an existing comment or threaded reply instead of posting a new one; no task is needed. The ID is printed when a comment is posted, and `clickup-read-task --json --include-comments` returns it as each comment's `id` (add `--include-replies` for reply IDs).
+
+```sh
+clickup-comment IIHF-523 --text 'Please review' --assignee 183          # assign a new comment
+clickup-comment --edit 90160123456789 --text 'Fixed in v2' --resolve   # or --unresolve
+```
+
+`--assignee USER_ID` assigns the comment. With `--edit`, `--resolve` / `--unresolve` also change whether the comment is resolved. ClickUp has no way to read one comment's current state, so these are sent only when you pass them; an edit without them keeps the comment's resolved state and assignee.
+
+### `clickup-move-task`
+
+Moves a task to a new home List through ClickUp's API v3.
+
+```sh
+clickup-move-task IIHF-523 901234567
+clickup-move-task IIHF-523 'https://app.clickup.com/123/v/li/901234567' --status 'to do'
+clickup-move-task IIHF-523 901234567 --move-custom-fields
+```
+
+The task keeps its status when the new List has a status with the same name. If it doesn't, the move is refused and the new List's statuses are listed; pick one with `--status`. A move never changes the status unless you ask. `--move-custom-fields` adds the task's Custom Fields to the new List. For Tasks in Multiple Lists, only the home List changes.
+
+### `clickup-find-docs`
+
+Lists Docs whose name contains the given text (case-insensitive), one per line: Doc URL, name, and where it lives.
+
+```sh
+clickup-find-docs handbook
+clickup-find-docs 'release notes' --archived
+```
+
+It uses `CLICKUP_TEAM_ID` as the workspace. ClickUp's Doc search has no name filter, so the tool pages through the Workspace's Docs (up to 50 result pages) and matches names itself. Pass a Doc URL from the output to `clickup-pull-page`.
 
 ### `clickup-send-chat`
 
@@ -249,6 +314,7 @@ clickup-task-id: IIHF-523
 clickup-team-id: 1234567890
 clickup-doc: https://app.clickup.com/123/v/dc/doc-id
 clickup-parent-page: parent-page-id
+clickup-location: https://app.clickup.com/123/v/li/901801482831
 clickup-list: https://app.clickup.com/123/v/li/901801482831
 clickup-parent-task: IIHF-500
 outcome: Fixed and deployed
@@ -257,12 +323,14 @@ status: in progress
 priority: high
 points: 3
 time_estimate: 1h 30m
+time_estimate_by_user: Ann=1h, unassigned=30m
+task_type: Bug
 start_date: 2026-11-20
 due_date: 2026-11-25 17:00
 ---
 ```
 
-`clickup-page`, `clickup-doc`, `clickup-parent-page` and `subtitle` are read by `clickup-update-page`; `clickup-doc` only applies when `clickup-page` is missing. `clickup-list` and `clickup-parent-task` only apply when `clickup-task-id` is missing. The other keys are read by `clickup-update-task`: `outcome` sets the task's `Outcome` custom field, and `status`, `priority`, `points`, `time_estimate`, `start_date` and `due_date` set those task fields.
+`clickup-page`, `clickup-doc`, `clickup-parent-page`, `clickup-location` and `subtitle` are read by `clickup-update-page`; `clickup-doc` only applies when `clickup-page` is missing, and `clickup-location` only when both are. `clickup-list` and `clickup-parent-task` only apply when `clickup-task-id` is missing, and so do the create-only keys `tags`, `links_to`, `group_assignees`, `field.<name>` and `check_required_custom_fields`. The other keys are read by `clickup-update-task`: `outcome` sets the task's `Outcome` custom field, `time_estimate_by_user` sets per-assignee estimates, and `status`, `priority`, `points`, `time_estimate`, `task_type`, `start_date` and `due_date` set those task fields.
 
 All requests honour ClickUp's rate limit: when ClickUp answers HTTP 429, the tools wait for the reset time it reports (up to a minute) and retry, at most twice.
 
@@ -271,7 +339,7 @@ All requests honour ClickUp's rate limit: when ClickUp answers HTTP 429, the too
 - Bare ClickUp URLs become Markdown links. Doc page links are titled with the page name when it can be fetched; others are labelled "ClickUp page".
 - Bare Figma URLs become Markdown links; a Figma URL alone on a line becomes a linked preview image when Figma provides one. `--no-rich-links` turns both off.
 - Code blocks, inline code and existing links are left alone.
-- The ClickUp Docs API cannot upload files, so `clickup-update-page` stops when the Markdown references local media. Use hosted URLs, or pass `--allow-local-media` to upload anyway.
+- The ClickUp API cannot upload files to Doc pages (its attachment upload only accepts tasks and file Custom Fields), so `clickup-update-page` stops when the Markdown references local media. Use hosted URLs, or pass `--allow-local-media` to upload anyway. Task descriptions are different: `clickup-update-task` uploads local files as task attachments.
 
 ## Development
 
@@ -282,7 +350,7 @@ npm test
 npm run build
 ```
 
-Pull requests that touch `node/` run typecheck, tests and build on Node 20, 22 and 24 in GitHub Actions.
+Pull requests that touch `node/` run typecheck, tests and build on Node 20, 22 and 24 in GitHub Actions. Add a line for each user-visible change under **Unreleased** in [RELEASE.md](https://github.com/minhtrancmvn/clickup-tools/blob/main/RELEASE.md).
 
 Merging to `main` releases automatically. The workflow reads the [Conventional Commits](https://www.conventionalcommits.org/) that touched `node/` since the last version change: a `type!:` subject or a `BREAKING CHANGE:` footer bumps the major version, `feat` the minor, and `fix` or `perf` the patch. It commits the bump to `main` as `chore(release): ...` and publishes to npm. Merges with only `docs`, `chore`, `test`, `ci` or `refactor` commits skip the release.
 
