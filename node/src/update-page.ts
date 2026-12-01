@@ -41,7 +41,7 @@ import {
   type Output,
   type ParsedCli,
 } from "./common.js";
-import { buildDocUrl, createDoc, parseDocLocation, type DocLocation } from "./docs.js";
+import { archivedFromStatus, buildDocUrl, createDoc, parseDocLocation, type DocLocation } from "./docs.js";
 import { cleanMetadataValue, getApiToken, getEnvValue } from "./env.js";
 
 const URL_PATTERNS = [
@@ -61,6 +61,8 @@ export interface PreparedContent {
   normalizedLinks: number;
   /** Page subtitle from the `subtitle` front matter field. */
   subtitle: string | null;
+  /** Archive (true) or unarchive (false) the page, from the `status` front matter field; null leaves it alone. */
+  archived: boolean | null;
 }
 
 /** Caches metadata lookups while linkifying one document. */
@@ -113,7 +115,11 @@ export function extractTitle(content: string): [string | null, string] {
   return [null, content];
 }
 
-/** Call the ClickUp Docs API to update a page. */
+/**
+ * Call the ClickUp Docs API to update a page. `archived` is not in ClickUp's
+ * documented Edit Page body, but the endpoint honours it (archived pages keep
+ * their place in the page tree and return to it when unarchived).
+ */
 export async function updatePage(
   workspaceId: string,
   docId: string,
@@ -123,6 +129,7 @@ export async function updatePage(
   editMode: EditMode = "replace",
   name: string | null = null,
   subTitle: string | null = null,
+  archived: boolean | null = null,
 ): Promise<unknown> {
   const url = `https://api.clickup.com/api/v3/workspaces/${workspaceId}/docs/${docId}/pages/${pageId}`;
   const data: Record<string, unknown> = {
@@ -135,6 +142,9 @@ export async function updatePage(
   }
   if (subTitle !== null) {
     data.sub_title = subTitle;
+  }
+  if (archived !== null) {
+    data.archived = archived;
   }
 
   const body = await httpRequest(url, {
@@ -216,6 +226,10 @@ metadata:
   and clickup-location: <Space, Folder or List URL> (or space:ID, folder:ID,
   list:ID, workspace) creates a new Doc. The # heading names the new page (and
   Doc), and the new URLs are written back into the file.
+
+  status: archived archives the page and status: active (or enabled)
+  unarchives it; an unarchived page returns to its place in the page tree.
+  Any other status value is refused.
 
 authentication:
   export CLICKUP_API_TOKEN=pk_...
@@ -431,6 +445,7 @@ export async function prepareMarkdownContent(
     localMediaRefs: findLocalMediaReferences(content, path.dirname(markdownPath)),
     normalizedLinks: 0,
     subtitle: (metadata.subtitle ?? "").trim() || null,
+    archived: archivedFromStatus(metadata.status ?? ""),
   };
 
   if (richLinks) {
@@ -787,7 +802,7 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
   try {
     prepared = await prepareMarkdownContent(markdownFile, apiToken, { richLinks: !options.noRichLinks });
   } catch (error) {
-    if (error instanceof FileNotFoundError) {
+    if (error instanceof FileNotFoundError || error instanceof ValueError) {
       err(io, error.message);
       return 1;
     }
@@ -828,6 +843,9 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
   if (prepared.subtitle) {
     info(io, `Subtitle: ${prepared.subtitle}`);
   }
+  if (prepared.archived !== null) {
+    info(io, `Status : ${prepared.archived ? "archived" : "active"}`);
+  }
   if ((createTarget || createDocLocation) && !title) {
     err(io, `A new ${createDocLocation ? "Doc" : "page"} needs a name: start the Markdown with a \`# Name\` heading.`);
     return 1;
@@ -860,8 +878,10 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
         err(io, "Add that clickup-page line to the front matter yourself before running again.");
         return 1;
       }
+      // Create Page takes no archived flag; archive the new page with an empty append.
+      if (prepared.archived) await updatePage(workspaceId, docId, pageId, "", apiToken, "append", null, null, true);
     } else {
-      await updatePage(workspaceId, docId, pageId, body, apiToken, editMode, title, prepared.subtitle);
+      await updatePage(workspaceId, docId, pageId, body, apiToken, editMode, title, prepared.subtitle, prepared.archived);
     }
   } catch (error) {
     if (error instanceof HttpError) return reportHttpError(error, io);
