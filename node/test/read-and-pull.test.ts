@@ -340,3 +340,69 @@ describe("pull: MCP tools", () => {
     await client.close();
   });
 });
+
+describe("read-task: task type, watchers, groups, locations", () => {
+  const TASK = {
+    id: "abc123",
+    name: "Typed",
+    team_id: "9018",
+    custom_item_id: 1001,
+    watchers: [{ id: 1, username: "Ann" }, { id: 2, email: "bo@example.com" }],
+    group_assignees: [{ id: "g-1", name: "Design" }, { id: "g-2", handle: "qa" }],
+    locations: [{ id: "901", name: "Roadmap" }, { name: "no id" }],
+    archived: true,
+    date_done: "1764000000000",
+    parent: "p2",
+    top_level_parent: "p1",
+    list: { id: "900", name: "Sprint" },
+    custom_fields: [],
+  };
+
+  it("reads_the_new_fields_and_looks_up_the_task_type_name", async () => {
+    vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
+    const calls = stubFetch((call) => {
+      if (call.url.endsWith("/team/9018/custom_item")) return jsonResponse({ custom_items: [{ id: 1001, name: "Bug" }, { id: 1002, name: "Spike" }] });
+      if (call.url.endsWith("/time")) return jsonResponse({ data: [] });
+      if (call.url.includes("time_in_status")) return jsonResponse({});
+      return jsonResponse(TASK);
+    });
+    const io = new BufferedOutput();
+
+    expect(await runReadTask(["abc123", "--json"], io)).toBe(0);
+
+    expect(calls.map((call) => call.url)).toContain("https://api.clickup.com/api/v2/team/9018/custom_item");
+    const data = JSON.parse(io.out);
+    expect(data.task_type).toEqual({ id: 1001, name: "Bug" });
+    expect(data.watchers).toEqual(["Ann", "bo@example.com"]);
+    expect(data.group_assignees).toEqual(["Design", "qa"]);
+    expect(data.locations).toEqual([{ id: "901", name: "Roadmap" }]);
+    expect(data.archived).toBe(true);
+    expect(data.date_done_ms).toBe(1764000000000);
+    expect(data.date_done).toBe("2025-11-24 16:00 UTC");
+    expect(data.top_level_parent).toBe("p1");
+  });
+
+  it("keeps_the_type_id_when_the_lookup_fails_and_skips_it_for_default_tasks", async () => {
+    vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
+    let task: Record<string, unknown> = TASK;
+    const calls = stubFetch((call) => {
+      if (call.url.endsWith("/custom_item")) return jsonResponse({ err: "nope" }, 401);
+      if (call.url.endsWith("/time")) return jsonResponse({ data: [] });
+      if (call.url.includes("time_in_status")) return jsonResponse({});
+      return jsonResponse(task);
+    });
+    const io = new BufferedOutput();
+    expect(await runReadTask(["abc123"], io)).toBe(0);
+    expect(io.out).toContain("Task type: type 1001");
+    expect(io.out).toContain("Watchers: Ann, bo@example.com");
+    expect(io.out).toContain("Also in Lists: Roadmap (901)");
+    expect(io.out).toContain("Top-level parent task: p1");
+
+    task = { ...TASK, custom_item_id: null };
+    calls.length = 0;
+    const json = new BufferedOutput();
+    expect(await runReadTask(["abc123", "--json"], json)).toBe(0);
+    expect(JSON.parse(json.out).task_type).toEqual({ id: 0, name: "Task" });
+    expect(calls.some((call) => call.url.endsWith("/custom_item"))).toBe(false);
+  });
+});

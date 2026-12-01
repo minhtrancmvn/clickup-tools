@@ -352,6 +352,25 @@ export async function getTask(destination: TaskDestination, apiToken: string): P
   return parseJson(await httpRequest(url, { headers: jsonHeaders(apiToken, false), timeoutMs: 15_000 }));
 }
 
+/** A custom task type (Bug, Milestone, ...) defined in a Workspace. */
+export interface CustomTaskType {
+  id: number;
+  name: string;
+}
+
+/** Fetch the Workspace's custom task types (Get Custom Task Types). */
+export async function getCustomTaskTypes(teamId: string, apiToken: string): Promise<CustomTaskType[]> {
+  const body = await httpRequest(`https://api.clickup.com/api/v2/team/${encodeURIComponent(teamId)}/custom_item`, {
+    headers: jsonHeaders(apiToken, false),
+    timeoutMs: 15_000,
+  });
+  const payload = parseJson(body);
+  const items = isDict(payload) && Array.isArray(payload.custom_items) ? payload.custom_items.filter(isDict) : [];
+  return items
+    .map((item) => ({ id: pyInt(item.id), name: typeof item.name === "string" ? item.name.trim() : "" }))
+    .filter((item): item is CustomTaskType => item.id !== null && Boolean(item.name));
+}
+
 /** Extract the internal task ID from a ClickUp task response. */
 export function extractInternalTaskId(task: unknown, fallback: string): string {
   const value = isDict(task) ? task.id : undefined;

@@ -35,6 +35,7 @@ import { getApiToken, getEnvValue } from "./env.js";
 import {
   DEFAULT_OUTCOME_FIELD_ID,
   buildTaskUrl,
+  getCustomTaskTypes,
   isCustomTaskId,
   parseTaskId,
   taskDestination,
@@ -137,6 +138,17 @@ export interface TaskDetails {
   attachments: TaskAttachment[];
   timeInStatus: TimeInStatus | null;
   timeInStatusNote: string;
+  /** Task type from custom_item_id (0 is the default "Task"); name is "" when it could not be looked up. */
+  taskType: { id: number; name: string } | null;
+  watchers: string[];
+  /** User Groups (Teams) assigned to the task. */
+  groupAssignees: string[];
+  /** Lists the task was added to besides its home List (Tasks in Multiple Lists). */
+  locations: { id: string; name: string }[];
+  archived: boolean;
+  dateDoneMs: number | null;
+  /** Root of the subtask tree when this task is a nested subtask, else "". */
+  topLevelParent: string;
 }
 
 /** A file attached to the task. */
@@ -325,7 +337,40 @@ export function extractTaskDetails(task: unknown, { outcomeFieldId = "" }: { out
     attachments: extractAttachments(record),
     timeInStatus: null,
     timeInStatusNote: "",
+    taskType: extractTaskType(record),
+    watchers: Array.isArray(record.watchers) ? record.watchers.filter(isDict).map(extractEntryUser) : [],
+    groupAssignees: Array.isArray(record.group_assignees) ? record.group_assignees.filter(isDict).map(extractGroupName) : [],
+    locations: (Array.isArray(record.locations) ? record.locations.filter(isDict) : [])
+      .map((location) => ({ id: stringValue(location.id), name: stringValue(location.name) }))
+      .filter((location) => location.id),
+    archived: record.archived === true,
+    dateDoneMs: parseEpochMs(record.date_done),
+    topLevelParent: stringValue(record.top_level_parent),
   };
+}
+
+/** Task type from custom_item_id: 0 (or missing on an old task) is ClickUp's default "Task". */
+export function extractTaskType(task: Json): { id: number; name: string } | null {
+  if (!("custom_item_id" in task)) return null;
+  const id = task.custom_item_id === null ? 0 : pyInt(task.custom_item_id);
+  if (id === null) return null;
+  return { id, name: id === 0 ? "Task" : "" };
+}
+
+/** Name of a custom task type, or "" when there is no Workspace ID or the lookup fails. */
+export async function lookupTaskTypeName(id: number, teamId: string, apiToken: string): Promise<string> {
+  if (!teamId) return "";
+  try {
+    return (await getCustomTaskTypes(teamId, apiToken)).find((type) => type.id === id)?.name ?? "";
+  } catch (error) {
+    if (error instanceof HttpError || error instanceof NetworkError) return "";
+    throw error;
+  }
+}
+
+/** Display name of a User Group assigned to a task. */
+export function extractGroupName(group: Json): string {
+  return stringValue(group.name) || stringValue(group.handle) || (stringValue(group.id) ? `Group ${stringValue(group.id)}` : "Unknown");
 }
 
 /** Split dependency records into tasks this one waits on and tasks waiting on it. */
@@ -821,15 +866,24 @@ export function renderTaskDetails(details: TaskDetails): string {
   if (details.outcomeAvailable) {
     lines.push("Outcome:", details.outcome);
   }
+  if (details.taskType) lines.push(`Task type: ${taskTypeLabel(details.taskType)}`);
+  lines.push(`Assignees: ${details.assignees.length ? details.assignees.join(", ") : "None"}`);
+  if (details.groupAssignees.length) lines.push(`Group assignees: ${details.groupAssignees.join(", ")}`);
+  if (details.watchers.length) lines.push(`Watchers: ${details.watchers.join(", ")}`);
   lines.push(
-    `Assignees: ${details.assignees.length ? details.assignees.join(", ") : "None"}`,
     `Priority: ${details.priority || "Not set"}`,
     `Start date: ${details.startDateMs === null ? "Not set" : formatEpochMs(details.startDateMs)}`,
     `Due date: ${details.dueDateMs === null ? "Not set" : formatEpochMs(details.dueDateMs)}`,
     `Points: ${details.points === null ? "Not set" : pyStr(details.points)}`,
   );
+  if (details.dateDoneMs !== null) lines.push(`Done: ${formatEpochMs(details.dateDoneMs)}`);
+  if (details.archived) lines.push("Archived: yes");
   if (details.list) lines.push(`List: ${details.list.name || "Untitled"} (${details.list.id})`);
+  if (details.locations.length) {
+    lines.push(`Also in Lists: ${details.locations.map((location) => `${location.name || "Untitled"} (${location.id})`).join(", ")}`);
+  }
   if (details.parent) lines.push(`Parent task: ${details.parent}`);
+  if (details.topLevelParent && details.topLevelParent !== details.parent) lines.push(`Top-level parent task: ${details.topLevelParent}`);
   if (details.waitingOn.length) lines.push(`Waiting on: ${details.waitingOn.join(", ")}`);
   if (details.blocking.length) lines.push(`Blocking: ${details.blocking.join(", ")}`);
   if (details.linkedTasks.length) lines.push(`Linked tasks: ${details.linkedTasks.join(", ")}`);
@@ -887,6 +941,10 @@ export function renderTaskDetails(details: TaskDetails): string {
     }
   }
   return lines.join("\n");
+}
+
+function taskTypeLabel(taskType: { id: number; name: string }): string {
+  return taskType.name || `type ${taskType.id}`;
 }
 
 /** Indent every line after the first, so multi-line Markdown stays under its list entry. */
@@ -947,15 +1005,23 @@ export function detailsToDict(details: TaskDetails, { url = "" }: { url?: string
     tracked_time: details.timeTracked,
     tags: [...details.tags],
     outcome: details.outcomeAvailable ? details.outcome : null,
+    task_type: details.taskType ? { id: details.taskType.id, name: details.taskType.name || null } : null,
     assignees: [...details.assignees],
+    group_assignees: [...details.groupAssignees],
+    watchers: [...details.watchers],
     priority: details.priority || null,
     start_date: details.startDateMs === null ? null : formatEpochMs(details.startDateMs),
     start_date_ms: details.startDateMs,
     due_date: details.dueDateMs === null ? null : formatEpochMs(details.dueDateMs),
     due_date_ms: details.dueDateMs,
     points: details.points,
+    date_done: details.dateDoneMs === null ? null : formatEpochMs(details.dateDoneMs),
+    date_done_ms: details.dateDoneMs,
+    archived: details.archived,
     parent: details.parent || null,
+    top_level_parent: details.topLevelParent || null,
     list: details.list ? { ...details.list } : null,
+    locations: details.locations.map((location) => ({ ...location })),
     dependencies: { waiting_on: [...details.waitingOn], blocking: [...details.blocking] },
     linked_tasks: [...details.linkedTasks],
     attachments: details.attachments.map((attachment) => ({ ...attachment })),
@@ -1105,6 +1171,11 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
 
   const outcomeFieldId = getEnvValue("CLICKUP_OUTCOME_FIELD_ID").trim() || DEFAULT_OUTCOME_FIELD_ID;
   let details = extractTaskDetails(task, { outcomeFieldId });
+
+  if (details.taskType && !details.taskType.name) {
+    const teamId = stringValue(asDict(task).team_id) || destination.teamId || getEnvValue("CLICKUP_TEAM_ID").trim();
+    details = { ...details, taskType: { ...details.taskType, name: await lookupTaskTypeName(details.taskType.id, teamId, apiToken) } };
+  }
 
   if (details.subtasks.length) {
     try {
