@@ -41,12 +41,14 @@ export function commentArgv({
   text = "",
   file_path = "",
   notify_all = false,
+  assignee = "",
 }: {
   task_id?: string;
   team_id?: string;
   text?: string;
   file_path?: string;
   notify_all?: boolean;
+  assignee?: string;
 }): string[] {
   const argv: string[] = [];
   if (task_id) argv.push(task_id);
@@ -54,6 +56,7 @@ export function commentArgv({
   if (file_path) argv.push("--file", file_path);
   if (text) argv.push(`--text=${text}`);
   if (notify_all) argv.push("--notify-all");
+  if (assignee) argv.push(`--assignee=${assignee}`);
   return argv;
 }
 
@@ -61,14 +64,20 @@ export function editCommentArgv({
   comment_id,
   text = "",
   file_path = "",
+  resolved,
+  assignee = "",
 }: {
   comment_id: string;
   text?: string;
   file_path?: string;
+  resolved?: boolean;
+  assignee?: string;
 }): string[] {
   const argv = [`--edit=${comment_id}`];
   if (file_path) argv.push("--file", file_path);
   if (text) argv.push(`--text=${text}`);
+  if (resolved !== undefined) argv.push(resolved ? "--resolve" : "--unresolve");
+  if (assignee) argv.push(`--assignee=${assignee}`);
   return argv;
 }
 
@@ -209,7 +218,7 @@ Pass the Markdown as text, or file_path for a Markdown file (its front matter is
 
 const EDIT_COMMENT_DESCRIPTION = `Replace the content of an existing ClickUp task comment or threaded reply with Markdown.
 
-comment_id is the numeric ID that add_clickup_comment reports when posting, or the "id" of a comment or reply returned by read_clickup_task with include_comments=true (include_replies=true for replies). Pass the new Markdown as text, or file_path for a Markdown file (its front matter is not posted). The whole comment is replaced, using the same formatting as add_clickup_comment.`;
+comment_id is the numeric ID that add_clickup_comment reports when posting, or the "id" of a comment or reply returned by read_clickup_task with include_comments=true (include_replies=true for replies); that comment's "text" is already Markdown, so it can be edited and sent back. Pass the new Markdown as text, or file_path for a Markdown file (its front matter is not posted). The whole comment is replaced, using the same formatting as add_clickup_comment. Set resolved=true or false to also resolve or reopen the comment, and assignee to assign it; leave them out to keep the comment's current state.`;
 
 const PULL_PAGE_DESCRIPTION =`Save a ClickUp Doc page as Markdown that update_clickup_page can push back.
 
@@ -331,6 +340,7 @@ export function createServer(overrides: Partial<ToolRunners> = {}): McpServer {
         text: z.string().default("").describe("Markdown to post. Use either text or file_path."),
         file_path: z.string().default("").describe("Markdown file to post (front matter is not posted). Use either text or file_path."),
         notify_all: z.boolean().default(false).describe("Also notify yourself; assignees and watchers are always notified."),
+        assignee: z.string().default("").describe("Optional ClickUp user ID (digits) to assign the comment to."),
       },
     },
     async (args) => callRunner(runners.comment, commentArgv(args)),
@@ -344,6 +354,8 @@ export function createServer(overrides: Partial<ToolRunners> = {}): McpServer {
         comment_id: z.string().describe("Numeric ID of the comment or reply to edit."),
         text: z.string().default("").describe("New Markdown content. Use either text or file_path."),
         file_path: z.string().default("").describe("Markdown file with the new content (front matter is not posted). Use either text or file_path."),
+        resolved: z.boolean().optional().describe("true resolves the comment, false reopens it; omit to leave it as is."),
+        assignee: z.string().default("").describe("Optional ClickUp user ID (digits) to assign the comment to; omit to leave it as is."),
       },
       annotations: { destructiveHint: true, idempotentHint: true },
     },
