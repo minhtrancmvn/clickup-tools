@@ -206,9 +206,9 @@ By default, the markdown file must contain a frontmatter entry pointing at the t
 
 For custom task IDs, set CLICKUP_TEAM_ID in the environment or .env file. The optional task_id and team_id args override frontmatter/environment values. Local Markdown image and file links are uploaded as task attachments (a file already attached with the same name and size is reused), then rewritten to ClickUp attachment URLs.
 
-Front matter can also set task fields: status, priority (urgent/high/normal/low/none or 1-4), points, time_estimate ("1h 30m"), start_date and due_date ("2026-11-20", "2026-11-20 14:00" local time, or an ISO timestamp with a zone), and outcome (the Outcome custom field).
+Front matter can also set task fields: status, priority (urgent/high/normal/low/none or 1-4), points, time_estimate ("1h 30m"), start_date and due_date ("2026-11-20", "2026-11-20 14:00" local time, or an ISO timestamp with a zone), outcome (the Outcome custom field), and task_type (a task type name such as Bug, or its numeric ID).
 
-To create a new task instead, use clickup-list: <List ID or URL> (and optionally clickup-parent-task: <task ID> for a subtask) without clickup-task-id; the first # heading becomes the task name, and the new clickup-task-id is written back into the file before the rest of the update runs.
+To create a new task instead, use clickup-list: <List ID or URL> (and optionally clickup-parent-task: <task ID> for a subtask) without clickup-task-id; the first # heading becomes the task name, and the new clickup-task-id is written back into the file before the rest of the update runs. These keys apply only when the task is created (an existing task leaves them unchanged and the result says so): tags (comma-separated), links_to (a task ID to link), group_assignees (User Group names, @handles or IDs, comma-separated), field.<Custom Field name> (text, number, currency, rating, checkbox, date, dropdown option name, or comma-separated label names), and check_required_custom_fields (true to make ClickUp reject the task when a required Custom Field is missing). Names are looked up before the task is created, so a typo fails without creating anything.
 
 Sections headed "## Checklist" or "## Checklist: Name" with "- [ ] item" / "- [x] item" lines (indent to nest) become ClickUp checklists on the task and are left out of the description. Checklists and items are matched by name; missing ones are created, item state and nesting are updated, and nothing is deleted.`;
 
@@ -226,7 +226,7 @@ The result starts with clickup-page front matter (and subtitle when the page has
 
 const PULL_TASK_DESCRIPTION = `Save a ClickUp task as Markdown that update_clickup_task can push back.
 
-The result starts with front matter (clickup-task-id, clickup-team-id for custom IDs, outcome, status, priority, points, time_estimate), then the task name as a # heading, then the Markdown description, then one "## Checklist: Name" section per checklist. Start and due dates are not written because ClickUp does not report whether they include a time. With file_path, the Markdown is written to that file (refused if it exists unless overwrite=true); without file_path, it is returned. When task_id is omitted, CLICKUP_TASK_ID is used.`;
+The result starts with front matter (clickup-task-id, clickup-team-id for custom IDs, outcome, task_type unless it is the default Task, status, priority, points, time_estimate), then the task name as a # heading, then the Markdown description, then one "## Checklist: Name" section per checklist. Start and due dates are not written because ClickUp does not report whether they include a time. With file_path, the Markdown is written to that file (refused if it exists unless overwrite=true); without file_path, it is returned. When task_id is omitted, CLICKUP_TASK_ID is used.`;
 
 const READ_TASK_DESCRIPTION = `Read selected details from a ClickUp task as a JSON document.
 

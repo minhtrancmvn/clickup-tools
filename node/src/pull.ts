@@ -34,7 +34,15 @@ import {
 } from "./common.js";
 import { getApiToken, getEnvValue } from "./env.js";
 import { renderChecklistSection } from "./checklists.js";
-import { extractChecklists, extractOutcomeValue, extractStatus, resolveDestination, stringValue } from "./read-task.js";
+import {
+  extractChecklists,
+  extractOutcomeValue,
+  extractStatus,
+  extractTaskType,
+  lookupTaskTypeName,
+  resolveDestination,
+  stringValue,
+} from "./read-task.js";
 import { buildPageUrl, getPage, parsePageUrl } from "./update-page.js";
 import { DEFAULT_OUTCOME_FIELD_ID, isCustomTaskId, type TaskDestination } from "./update-task.js";
 
@@ -102,7 +110,12 @@ export async function getTaskForPull(destination: TaskDestination, apiToken: str
  * Markdown description. Start/due dates are left out because ClickUp does not
  * report whether they carry a time, so pushing them back could change them.
  */
-export function taskToMarkdown(task: Json, destination: TaskDestination, outcomeFieldId: string): PulledDocument {
+export function taskToMarkdown(
+  task: Json,
+  destination: TaskDestination,
+  outcomeFieldId: string,
+  { taskTypeName = "" }: { taskTypeName?: string } = {},
+): PulledDocument {
   const notes: string[] = [];
   const front: Array<[string, string]> = [];
   const taskRef = stringValue(task.custom_id) || stringValue(task.id) || destination.taskId;
@@ -118,6 +131,9 @@ export function taskToMarkdown(task: Json, destination: TaskDestination, outcome
     else front.push(["outcome", outcome]);
   }
 
+  // The default type ("Task", id 0) is left out; a type whose name is unknown is written as its ID.
+  const taskType = extractTaskType(task);
+  if (taskType && taskType.id !== 0) front.push(["task_type", taskTypeName || String(taskType.id)]);
   const status = extractStatus(task);
   if (status !== "Not set") front.push(["status", status]);
   const priority = isDict(task.priority) ? stringValue(task.priority.priority) : "";
@@ -281,7 +297,11 @@ export async function runPullTask(argv: readonly string[], io: Output = processO
   return guarded(io, async () => {
     const destination = resolveDestination(taskValue, { teamId: stringOption(parsed, "team-id") });
     const outcomeFieldId = getEnvValue("CLICKUP_OUTCOME_FIELD_ID").trim() || DEFAULT_OUTCOME_FIELD_ID;
-    const document = taskToMarkdown(await getTaskForPull(destination, apiToken), destination, outcomeFieldId);
+    const task = await getTaskForPull(destination, apiToken);
+    const taskType = extractTaskType(task);
+    const teamId = stringValue(task.team_id) || destination.teamId || getEnvValue("CLICKUP_TEAM_ID").trim();
+    const taskTypeName = taskType && taskType.id !== 0 ? await lookupTaskTypeName(taskType.id, teamId, apiToken) : "";
+    const document = taskToMarkdown(task, destination, outcomeFieldId, { taskTypeName });
     return emit(document, stringOption(parsed, "output"), flagOption(parsed, "force"), io);
   });
 }
