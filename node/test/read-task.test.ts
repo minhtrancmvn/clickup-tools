@@ -249,12 +249,12 @@ describe("ClickUpReadTaskTests", () => {
     expect(comments.map((comment) => comment.id)).toEqual(["0", "1"]);
   });
 
-  it("extract_comments_prefers_plain_text_and_falls_back_to_rich_text", () => {
+  it("extract_comments_prefers_rich_text_as_markdown_and_falls_back_to_plain_text", () => {
     const comments = extractComments([
       {
         id: "458",
         comment_text: "First comment",
-        comment: [{ text: "Ignored rich text" }],
+        comment: [{ text: "First " }, { text: "comment", attributes: { bold: true } }],
         user: { username: "Alice" },
         date: "1568036964079",
         resolved: false,
@@ -266,9 +266,11 @@ describe("ClickUpReadTaskTests", () => {
         date: "1568037964079",
         resolved: true,
       },
+      { id: "460", comment_text: "Plain only", comment: [], user: {}, date: "1" },
     ]);
 
-    expect(comments[0]!.text).toBe("First comment");
+    expect(comments[0]!.text).toBe("First **comment**");
+    expect(comments[2]!.text).toBe("Plain only");
     expect(comments[0]!.user).toBe("Alice");
     expect(comments[0]!.dateMs).toBe(1568036964079);
     expect(comments[1]!.text).toBe("Rich comment");
