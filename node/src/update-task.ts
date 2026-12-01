@@ -92,6 +92,8 @@ export interface PreparedTaskContent {
   /** `## Checklist` sections, removed from `content` and synced as ClickUp checklists. */
   checklists: MarkdownChecklist[];
   normalizedLinks: number;
+  /** Create-only front matter keys in the file (applied only when the task is created). */
+  createOnlyKeys: string[];
 }
 
 /** Task properties that front matter can set through Update Task. */
@@ -104,6 +106,8 @@ export interface TaskFields {
   start_date_time?: boolean;
   due_date?: number;
   due_date_time?: boolean;
+  /** Task type from `task_type`, resolved to its custom_item_id. */
+  custom_item_id?: number;
 }
 
 /** Front matter keys that map to task fields, in display order. */
@@ -266,6 +270,15 @@ metadata:
   For custom task IDs, set CLICKUP_TEAM_ID in .env, or override with:
     clickup-team-id: 1234567890
 
+  Task fields: status, priority, points, time_estimate, start_date, due_date,
+  outcome, task_type (a task type name such as Bug, or its numeric ID).
+
+  To create a task, use clickup-list (and optionally clickup-parent-task)
+  instead of clickup-task-id. These keys apply only when the task is created:
+    tags: frontend, bug            group_assignees: Design, @qa
+    links_to: IIHF-12              check_required_custom_fields: true
+    field.Severity: High           (any List Custom Field by name)
+
 authentication:
   export CLICKUP_API_TOKEN=pk_...
   https://app.clickup.com/settings/apps
@@ -369,6 +382,208 @@ export async function getCustomTaskTypes(teamId: string, apiToken: string): Prom
   return items
     .map((item) => ({ id: pyInt(item.id), name: typeof item.name === "string" ? item.name.trim() : "" }))
     .filter((item): item is CustomTaskType => item.id !== null && Boolean(item.name));
+}
+
+/**
+ * Resolve task_type front matter (a name such as "Bug", "Task", or a numeric
+ * custom_item_id) to the ID ClickUp expects; throws ValueError.
+ */
+export async function resolveTaskType(value: string, teamId: string, apiToken: string): Promise<number> {
+  const text = value.trim();
+  if (/^\d+$/.test(text)) return Number(text);
+  if (text.toLowerCase() === "task") return 0;
+  if (!teamId) {
+    throw new ValueError(`task_type ${pyRepr(value)} needs CLICKUP_TEAM_ID (or clickup-team-id) to look up the name; or use its numeric ID.`);
+  }
+  const types = await getCustomTaskTypes(teamId, apiToken);
+  const match = types.find((type) => type.name.toLowerCase() === text.toLowerCase());
+  if (!match) {
+    throw new ValueError(`Unknown task_type ${pyRepr(value)}. Available: ${["Task", ...types.map((type) => type.name)].join(", ")}`);
+  }
+  return match.id;
+}
+
+/** Front matter keys applied only when a task is created, through Create Task. */
+export const CREATE_ONLY_KEYS = ["tags", "links_to", "group_assignees", "check_required_custom_fields"] as const;
+/** Prefix of front matter keys that set Custom Fields when a task is created: `field.Severity: High`. */
+export const FIELD_PREFIX = "field.";
+
+/** Create-only front matter keys that have a value, in file order. */
+export function createOnlyKeys(metadata: Record<string, string>): string[] {
+  return Object.keys(metadata).filter(
+    (key) => (metadata[key] ?? "").trim() && ((CREATE_ONLY_KEYS as readonly string[]).includes(key) || key.startsWith(FIELD_PREFIX)),
+  );
+}
+
+/** Split a comma-separated front matter value into trimmed, non-empty items. */
+export function splitList(value: string): string[] {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+/** Parse a true/false front matter value; throws ValueError. */
+export function parseBoolean(key: string, value: string): boolean {
+  const text = value.trim().toLowerCase();
+  if (["true", "yes", "1"].includes(text)) return true;
+  if (["false", "no", "0"].includes(text)) return false;
+  throw new ValueError(`${key} must be true or false; got ${pyRepr(value)}`);
+}
+
+/** Create-only settings from front matter, before they are resolved against ClickUp. */
+export interface CreateExtras {
+  tags: string[];
+  linksTo: string;
+  groupAssignees: string[];
+  /** [Custom Field name, raw value] from `field.<Name>` keys. */
+  fields: Array<[string, string]>;
+  checkRequired: boolean | null;
+}
+
+/** Read create-only settings from front matter; throws ValueError on malformed values. */
+export function parseCreateExtras(metadata: Record<string, string>): CreateExtras {
+  const fields: Array<[string, string]> = [];
+  for (const [key, value] of Object.entries(metadata)) {
+    if (!key.startsWith(FIELD_PREFIX) || !value.trim()) continue;
+    const name = key.slice(FIELD_PREFIX.length).trim();
+    if (!name) throw new ValueError(`Custom Field keys need a name after "${FIELD_PREFIX}", e.g. field.Severity: High`);
+    fields.push([name, value.trim()]);
+  }
+  const required = (metadata.check_required_custom_fields ?? "").trim();
+  return {
+    tags: splitList(metadata.tags ?? ""),
+    linksTo: (metadata.links_to ?? "").trim(),
+    groupAssignees: splitList(metadata.group_assignees ?? ""),
+    fields,
+    checkRequired: required ? parseBoolean("check_required_custom_fields", required) : null,
+  };
+}
+
+/** A User Group (Team) in a Workspace. */
+export interface UserGroup {
+  id: string;
+  name: string;
+  handle: string;
+}
+
+/** Fetch the Workspace's User Groups (Get Groups). */
+export async function getUserGroups(teamId: string, apiToken: string): Promise<UserGroup[]> {
+  const body = await httpRequest(`https://api.clickup.com/api/v2/group?${pyUrlencode({ team_id: teamId })}`, {
+    headers: jsonHeaders(apiToken, false),
+    timeoutMs: 15_000,
+  });
+  const payload = parseJson(body);
+  const groups = isDict(payload) && Array.isArray(payload.groups) ? payload.groups.filter(isDict) : [];
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  return groups.map((group) => ({ id: text(group.id), name: text(group.name), handle: text(group.handle) })).filter((group) => group.id);
+}
+
+/** Resolve User Group names, @handles or IDs to group IDs; throws ValueError. */
+export async function resolveGroupAssignees(values: string[], teamId: string, apiToken: string): Promise<string[]> {
+  if (!values.length) return [];
+  if (!teamId) throw new ValueError("group_assignees needs CLICKUP_TEAM_ID (or clickup-team-id) to look up User Groups.");
+  const groups = await getUserGroups(teamId, apiToken);
+  return values.map((value) => {
+    const wanted = value.replace(/^@/, "").toLowerCase();
+    const match = groups.find((group) => group.id === value || group.name.toLowerCase() === wanted || group.handle.toLowerCase() === wanted);
+    if (!match) {
+      const available = groups.map((group) => group.name || group.handle).join(", ") || "none";
+      throw new ValueError(`Unknown User Group ${pyRepr(value)} in group_assignees. Available: ${available}`);
+    }
+    return match.id;
+  });
+}
+
+/** Fetch the Custom Fields available on a List (Get List Custom Fields). */
+export async function getListCustomFields(listId: string, apiToken: string): Promise<Record<string, unknown>[]> {
+  const body = await httpRequest(`https://api.clickup.com/api/v2/list/${encodeURIComponent(listId)}/field`, {
+    headers: jsonHeaders(apiToken, false),
+    timeoutMs: 15_000,
+  });
+  const payload = parseJson(body);
+  return isDict(payload) && Array.isArray(payload.fields) ? payload.fields.filter(isDict) : [];
+}
+
+function optionLabel(option: Record<string, unknown>): string {
+  for (const key of ["name", "label"]) {
+    if (typeof option[key] === "string" && (option[key] as string).trim()) return (option[key] as string).trim();
+  }
+  return "";
+}
+
+/**
+ * Convert a front matter value into a Create Task custom_fields entry for this
+ * field's type (minus the id); throws ValueError for values or types front
+ * matter cannot express.
+ */
+export function customFieldEntry(field: Record<string, unknown>, raw: string): { value: unknown; value_options?: { time: boolean } } {
+  const name = typeof field.name === "string" ? field.name : "";
+  const key = `${FIELD_PREFIX}${name}`;
+  const type = typeof field.type === "string" ? field.type : "";
+  const options = isDict(field.type_config) && Array.isArray(field.type_config.options) ? field.type_config.options.filter(isDict) : [];
+  const optionId = (label: string): string => {
+    const match = options.find((option) => optionLabel(option).toLowerCase() === label.toLowerCase());
+    if (!match || typeof match.id !== "string") {
+      throw new ValueError(`${key} has no option ${pyRepr(label)}. Options: ${options.map(optionLabel).filter(Boolean).join(", ") || "none"}`);
+    }
+    return match.id;
+  };
+
+  switch (type) {
+    case "text":
+    case "short_text":
+    case "email":
+    case "url":
+    case "phone":
+      return { value: raw };
+    case "number":
+    case "currency":
+      if (!/^-?\d+(?:\.\d+)?$/.test(raw)) throw new ValueError(`${key} must be a number; got ${pyRepr(raw)}`);
+      return { value: Number(raw) };
+    case "emoji":
+      if (!/^\d+$/.test(raw)) throw new ValueError(`${key} (a rating) must be a whole number; got ${pyRepr(raw)}`);
+      return { value: Number(raw) };
+    case "checkbox":
+      return { value: parseBoolean(key, raw) };
+    case "date": {
+      const { ms, hasTime } = parseTaskDate(key, raw);
+      return { value: ms, value_options: { time: hasTime } };
+    }
+    case "drop_down":
+      return { value: optionId(raw) };
+    case "labels":
+      return { value: splitList(raw).map(optionId) };
+    default:
+      throw new ValueError(`${key} is a ${type || "unknown"} Custom Field, which front matter cannot set.`);
+  }
+}
+
+/** Resolve create-only settings into Create Task body fields; throws ValueError before anything is created. */
+export async function resolveCreateExtras(
+  extras: CreateExtras,
+  listId: string,
+  teamId: string,
+  apiToken: string,
+): Promise<Record<string, unknown>> {
+  const payload: Record<string, unknown> = {};
+  if (extras.tags.length) payload.tags = extras.tags;
+  if (extras.linksTo) payload.links_to = await resolveTaskReference(extras.linksTo, teamId, apiToken, "links_to");
+  if (extras.groupAssignees.length) payload.group_assignees = await resolveGroupAssignees(extras.groupAssignees, teamId, apiToken);
+  if (extras.fields.length) {
+    const definitions = await getListCustomFields(listId, apiToken);
+    const fieldName = (field: Record<string, unknown>) => (typeof field.name === "string" ? field.name.trim() : "");
+    payload.custom_fields = extras.fields.map(([name, raw]) => {
+      const field = definitions.find((candidate) => fieldName(candidate).toLowerCase() === name.toLowerCase());
+      if (!field || typeof field.id !== "string") {
+        const available = definitions.map(fieldName).filter(Boolean).join(", ") || "none";
+        throw new ValueError(`No Custom Field named ${pyRepr(name)} on List ${listId}. Available: ${available}`);
+      }
+      return { id: field.id, ...customFieldEntry(field, raw) };
+    });
+  }
+  if (extras.checkRequired !== null) payload.check_required_custom_fields = extras.checkRequired;
+  return payload;
 }
 
 /** Extract the internal task ID from a ClickUp task response. */
@@ -497,6 +712,17 @@ export async function prepareMarkdownTaskContent(
   }
   const outcome = (metadata.outcome ?? "").trim() || null;
   const { fields, sources: fieldSources } = parseTaskFields(metadata);
+  const taskType = (metadata.task_type ?? "").trim();
+  if (taskType) {
+    let teamId = destination.teamId || (metadata["clickup-team-id"] ?? "").trim() || getEnvValue("CLICKUP_TEAM_ID").trim();
+    if (!teamId && !/^\d+$/.test(taskType) && taskType.toLowerCase() !== "task") {
+      // A task referenced by internal ID still knows its Workspace.
+      const task = await getTask(destination, apiToken);
+      teamId = isDict(task) && typeof task.team_id === "string" ? task.team_id.trim() : "";
+    }
+    fields.custom_item_id = await resolveTaskType(taskType, teamId, apiToken);
+    fieldSources.task_type = taskType;
+  }
   const markdownDir = path.dirname(markdownPath);
   const attachments = findLocalAttachmentReferences(content, markdownDir);
 
@@ -544,6 +770,7 @@ export async function prepareMarkdownTaskContent(
     fieldSources,
     checklists,
     normalizedLinks,
+    createOnlyKeys: createOnlyKeys(metadata),
   };
 }
 
@@ -578,6 +805,7 @@ export function validateNewTaskFile(filePath: string): string {
   const [title, content] = extractTitle(body);
   if (!title) throw new ValueError("A new task needs a name: start the Markdown with a `# Task name` heading.");
   parseTaskFields(metadata);
+  parseCreateExtras(metadata);
   const missing = findLocalAttachmentReferences(content, path.dirname(filePath)).filter((attachment) => !isFile(attachment.path));
   if (missing.length) {
     const missingText = missing.map((item) => `  ${item.target} -> ${item.path}`).join("\n");
@@ -586,13 +814,17 @@ export function validateNewTaskFile(filePath: string): string {
   return title;
 }
 
-/** Create a task (name only; the normal update fills in the rest) and return the API response. */
+/**
+ * Create a task and return the API response. Only the name, parent and the
+ * create-only fields in `extra` are sent; the normal update fills in the rest.
+ */
 export async function createTask(
   listId: string,
   task: { name: string; parent: string | null },
   apiToken: string,
+  extra: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
-  const payload: Record<string, unknown> = { name: task.name };
+  const payload: Record<string, unknown> = { name: task.name, ...extra };
   if (task.parent) payload.parent = task.parent;
   const body = await httpRequest(`https://api.clickup.com/api/v2/list/${listId}/task`, {
     method: "POST",
@@ -608,13 +840,18 @@ export async function createTask(
 
 /** Resolve clickup-parent-task (ID, custom ID or URL) to the internal task ID Create Task needs. */
 export async function resolveParentTask(value: string, teamId: string, apiToken: string): Promise<string> {
-  const parentId = parseTaskId(value);
-  if (!isCustomTaskId(parentId)) return parentId;
+  return resolveTaskReference(value, teamId, apiToken, "clickup-parent-task");
+}
+
+/** Resolve a task reference in front matter `key` (ID, custom ID or URL) to an internal task ID. */
+export async function resolveTaskReference(value: string, teamId: string, apiToken: string, key: string): Promise<string> {
+  const taskId = parseTaskId(value);
+  if (!isCustomTaskId(taskId)) return taskId;
   if (!teamId) {
-    throw new ValueError("CLICKUP_TEAM_ID is required when clickup-parent-task is a custom task ID.");
+    throw new ValueError(`CLICKUP_TEAM_ID is required when ${key} is a custom task ID.`);
   }
-  const parent = await getTask(taskDestination(parentId, teamId, true), apiToken);
-  return extractInternalTaskId(parent, parentId);
+  const task = await getTask(taskDestination(taskId, teamId, true), apiToken);
+  return extractInternalTaskId(task, taskId);
 }
 
 /** Find local Markdown file references to upload as task attachments. */
@@ -673,6 +910,7 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
   }
 
   let destination: TaskDestination;
+  let createdNow = false;
   try {
     // A file with clickup-list but no clickup-task-id creates the task first.
     const createTarget = stringOption(parsed, "task-id") ? null : readCreateTaskTarget(file);
@@ -680,6 +918,7 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
       const created = await createTaskFromFile(file, createTarget, stringOption(parsed, "team-id"), apiToken, io);
       if (typeof created === "number") return created;
       destination = created;
+      createdNow = true;
     } else {
       destination = resolveDestination(file, {
         taskId: stringOption(parsed, "task-id"),
@@ -733,6 +972,9 @@ export async function run(argv: readonly string[], io: Output = processOutput): 
   const fieldSummary = Object.entries(prepared.fieldSources).map(([key, value]) => `${key}=${value}`);
   if (fieldSummary.length) {
     info(io, `Fields      : ${fieldSummary.join("  ")}`);
+  }
+  if (!createdNow && prepared.createOnlyKeys.length) {
+    info(io, `Note        : ${prepared.createOnlyKeys.join(", ")} only apply when a task is created; left unchanged`);
   }
   for (const [uploadedPath, url] of prepared.uploadedAttachments) {
     info(io, `Attachment  : ${path.basename(uploadedPath)} -> ${url}`);
@@ -818,14 +1060,20 @@ async function createTaskFromFile(
   const [metadata] = parseFrontMatter(readMarkdown(file));
   const teamId = teamIdOption.trim() || (metadata["clickup-team-id"] ?? "").trim() || getEnvValue("CLICKUP_TEAM_ID").trim();
   const parent = target.parentTask ? await resolveParentTask(target.parentTask, teamId, apiToken) : null;
+  // Resolve every lookup (task type, links, groups, Custom Fields) before creating anything.
+  const extra = await resolveCreateExtras(parseCreateExtras(metadata), target.listId, teamId, apiToken);
+  const taskType = (metadata.task_type ?? "").trim();
+  if (taskType) extra.custom_item_id = await resolveTaskType(taskType, teamId, apiToken);
 
-  const created = await createTask(target.listId, { name, parent }, apiToken);
+  const created = await createTask(target.listId, { name, parent }, apiToken, extra);
   const id = created.id as string;
   const customId = typeof created.custom_id === "string" ? created.custom_id.trim() : "";
   const createdTeam = (typeof created.team_id === "string" ? created.team_id : "") || teamId;
   const entries: Array<[string, string]> =
     customId && createdTeam ? [["clickup-task-id", customId], ["clickup-team-id", createdTeam]] : [["clickup-task-id", id]];
   info(io, `Created     : task ${customId || id} in List ${target.listId}${parent ? ` (subtask of ${parent})` : ""}`);
+  const createdWith = createOnlyKeys(metadata).map((key) => `${key}=${metadata[key]}`);
+  if (createdWith.length) info(io, `Created with: ${createdWith.join("  ")}`);
 
   try {
     setFrontMatterValues(file, entries);
