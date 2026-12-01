@@ -10,6 +10,7 @@ import { z } from "zod";
 import { BufferedOutput, expandUser, parseCli, processOutput, stringOption, type CliSpec, type Output } from "./common.js";
 import { run as runComment } from "./comment.js";
 import { ENV_FILE_ENV_VAR } from "./env.js";
+import { run as runMoveTask } from "./move-task.js";
 import { runPullPage, runPullTask } from "./pull.js";
 import { run as runReadTask } from "./read-task.js";
 import { run as runPage } from "./update-page.js";
@@ -24,6 +25,7 @@ export interface ToolRunners {
   pullPage: Runner;
   pullTask: Runner;
   comment: Runner;
+  moveTask: Runner;
 }
 
 const defaultRunners: ToolRunners = {
@@ -33,7 +35,30 @@ const defaultRunners: ToolRunners = {
   pullPage: runPullPage,
   pullTask: runPullTask,
   comment: runComment,
+  moveTask: runMoveTask,
 };
+
+export function moveTaskArgv({
+  task_id,
+  list,
+  team_id = "",
+  status = "",
+  move_custom_fields = false,
+}: {
+  task_id: string;
+  list: string;
+  team_id?: string;
+  status?: string;
+  move_custom_fields?: boolean;
+}): string[] {
+  const argv: string[] = [];
+  if (team_id) argv.push("--team-id", team_id);
+  if (status) argv.push(`--status=${status}`);
+  if (move_custom_fields) argv.push("--move-custom-fields");
+  // `--` keeps IDs that start with a dash from being read as options.
+  argv.push("--", task_id, list);
+  return argv;
+}
 
 export function commentArgv({
   task_id = "",
@@ -206,7 +231,7 @@ By default, the markdown file must contain a frontmatter entry pointing at the t
 
 For custom task IDs, set CLICKUP_TEAM_ID in the environment or .env file. The optional task_id and team_id args override frontmatter/environment values. Local Markdown image and file links are uploaded as task attachments (a file already attached with the same name and size is reused), then rewritten to ClickUp attachment URLs.
 
-Front matter can also set task fields: status, priority (urgent/high/normal/low/none or 1-4), points, time_estimate ("1h 30m"), start_date and due_date ("2026-11-20", "2026-11-20 14:00" local time, or an ISO timestamp with a zone), outcome (the Outcome custom field), and task_type (a task type name such as Bug, or its numeric ID).
+Front matter can also set task fields: status, priority (urgent/high/normal/low/none or 1-4), points, time_estimate ("1h 30m"), start_date and due_date ("2026-11-20", "2026-11-20 14:00" local time, or an ISO timestamp with a zone), outcome (the Outcome custom field), task_type (a task type name such as Bug, or its numeric ID), and time_estimate_by_user (per-assignee estimates such as "Ann=2h, bo@example.com=1h 30m, unassigned=30m"; each name must be an assignee's username, email or user ID; up to 10; needs the Business plan or above).
 
 To create a new task instead, use clickup-list: <List ID or URL> (and optionally clickup-parent-task: <task ID> for a subtask) without clickup-task-id; the first # heading becomes the task name, and the new clickup-task-id is written back into the file before the rest of the update runs. These keys apply only when the task is created (an existing task leaves them unchanged and the result says so): tags (comma-separated), links_to (a task ID to link), group_assignees (User Group names, @handles or IDs, comma-separated), field.<Custom Field name> (text, number, currency, rating, checkbox, date, dropdown option name, or comma-separated label names), and check_required_custom_fields (true to make ClickUp reject the task when a required Custom Field is missing). Names are looked up before the task is created, so a typo fails without creating anything.
 
@@ -219,6 +244,10 @@ Pass the Markdown as text, or file_path for a Markdown file (its front matter is
 const EDIT_COMMENT_DESCRIPTION = `Replace the content of an existing ClickUp task comment or threaded reply with Markdown.
 
 comment_id is the numeric ID that add_clickup_comment reports when posting, or the "id" of a comment or reply returned by read_clickup_task with include_comments=true (include_replies=true for replies); that comment's "text" is already Markdown, so it can be edited and sent back. Pass the new Markdown as text, or file_path for a Markdown file (its front matter is not posted). The whole comment is replaced, using the same formatting as add_clickup_comment. Set resolved=true or false to also resolve or reopen the comment, and assignee to assign it; leave them out to keep the comment's current state.`;
+
+const MOVE_TASK_DESCRIPTION = `Move a ClickUp task to a new home List.
+
+The task keeps its status when the new List has a status with the same name. Otherwise the move is refused and the error lists the new List's statuses; call again with status set to one of them. With move_custom_fields=true the task's Custom Fields are added to the new List. For Tasks in Multiple Lists, only the home List changes.`;
 
 const PULL_PAGE_DESCRIPTION =`Save a ClickUp Doc page as Markdown that update_clickup_page can push back.
 
@@ -360,6 +389,22 @@ export function createServer(overrides: Partial<ToolRunners> = {}): McpServer {
       annotations: { destructiveHint: true, idempotentHint: true },
     },
     async (args) => callRunner(runners.comment, editCommentArgv(args)),
+  );
+
+  server.registerTool(
+    "move_clickup_task",
+    {
+      description: MOVE_TASK_DESCRIPTION,
+      inputSchema: {
+        task_id: z.string().describe("ClickUp task ID, custom task ID, or task URL."),
+        list: z.string().describe("Destination List ID or List URL."),
+        team_id: z.string().default("").describe("Optional ClickUp team/workspace ID for custom task IDs."),
+        status: z.string().default("").describe("Status to use in the new List; by default the task keeps its current status name."),
+        move_custom_fields: z.boolean().default(false).describe("Add the task's Custom Fields to the new List."),
+      },
+      annotations: { idempotentHint: true },
+    },
+    async (args) => callRunner(runners.moveTask, moveTaskArgv(args)),
   );
 
   return server;

@@ -77,6 +77,7 @@ describe("MCP protocol", () => {
     expect(Object.keys(byName).sort()).toEqual([
       "add_clickup_comment",
       "edit_clickup_comment",
+      "move_clickup_task",
       "pull_clickup_page",
       "pull_clickup_task",
       "read_clickup_task",
@@ -84,6 +85,7 @@ describe("MCP protocol", () => {
       "update_clickup_task",
     ]);
     expect(byName.edit_clickup_comment!.inputSchema.required).toEqual(["comment_id"]);
+    expect(byName.move_clickup_task!.inputSchema.required).toEqual(["task_id", "list"]);
     expect(byName.pull_clickup_page!.inputSchema.required).toEqual(["page_url"]);
     expect(byName.pull_clickup_task!.inputSchema.required ?? []).toEqual([]);
     expect(byName.update_clickup_page!.inputSchema.required).toEqual(["file_path"]);
