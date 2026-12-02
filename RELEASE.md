@@ -6,6 +6,10 @@ Each pull request adds its changes under **Unreleased**. Merging to `main` publi
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.5.0 - 2026-12-02
+
 ### Added
 
 - `status` front matter on Doc pages. `clickup-pull-page` and `pull_clickup_page` write the page's state: `active` or `archived`. `clickup-update-page` and `update_clickup_page` apply it: `archived` archives the page, and `active` (or `enabled`) unarchives it back to its old place in the page tree. Other values are refused before anything is sent. Pulling a deleted page by URL is refused, and `--dir` skips deleted pages. This uses an `archived` field that ClickUp's API reference doesn't list.
