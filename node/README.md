@@ -14,7 +14,7 @@ For the MCP server, set both as environment variables in your MCP client's serve
 
 ## MCP setup
 
-The server speaks MCP over stdio and exposes nine tools: `update_clickup_page`, `update_clickup_task`, `read_clickup_task`, `pull_clickup_page`, `pull_clickup_task`, `add_clickup_comment`, `edit_clickup_comment`, `move_clickup_task` and `find_clickup_docs`.
+The server speaks MCP over stdio and exposes ten tools: `update_clickup_page`, `update_clickup_task`, `read_clickup_task`, `list_clickup_tasks`, `pull_clickup_page`, `pull_clickup_task`, `add_clickup_comment`, `edit_clickup_comment`, `move_clickup_task` and `find_clickup_docs`.
 
 ### Claude Code
 
@@ -87,6 +87,7 @@ The first `npx` start downloads the package. To start faster, install it globall
 | `update_clickup_page` | `file_path` (required), `no_open` (default `true`), `allow_local_media` (default `false`) |
 | `update_clickup_task` | `file_path` (required), `task_id`, `team_id`, `no_rich_links` (default `false`) |
 | `read_clickup_task` | `task_id` (falls back to `CLICKUP_TASK_ID`), `team_id`, `include_comments` (default `false`), `include_replies` (default `false`), `comment_limit` (1-100, default `20`) |
+| `list_clickup_tasks` | `location` (required; a List, Folder or Space URL, a List ID, or `list:ID` / `folder:ID` / `space:ID`), `team_id`, `include_closed` (default `false`), `include_subtasks` (default `true`), `json` (default `false`) |
 | `pull_clickup_page` | `page_url` (required; a page URL, or a Doc URL), `file_path` (omit to get the Markdown back), `overwrite` (default `false`), `page_name` (with a Doc URL), `dir_path` (with a Doc URL: write every page) |
 | `pull_clickup_task` | `task_id` (falls back to `CLICKUP_TASK_ID`), `team_id`, `file_path` (omit to get the Markdown back), `overwrite` (default `false`) |
 | `add_clickup_comment` | `task_id`, `team_id`, `text` or `file_path` (Markdown), `notify_all` (default `false`), `assignee` (user ID) |
@@ -196,6 +197,18 @@ clickup-read-task --task-id IIHF-523 --json --include-replies
 ```
 
 With no task given, it reads `CLICKUP_TASK_ID`. `--json` prints a single JSON object with `title`, `status`, `description`, `time_estimate`, `tracked_time`, `tags`, `outcome`, `task_type` (`id` and `name`; `0` is the default `Task`), `assignees`, `group_assignees`, `watchers`, `priority`, `start_date` / `start_date_ms`, `due_date` / `due_date_ms`, `points`, `date_done` / `date_done_ms`, `archived`, `parent`, `top_level_parent`, `list`, `locations` (other Lists the task is in), `dependencies` (`waiting_on`, `blocking`), `linked_tasks`, `attachments`, `time_in_status`, `checklists`, `time_entries`, `has_subtasks`, `subtask_count`, `subtasks`, `url` and, with `--include-comments`, `comments`. Comment text is Markdown rebuilt from ClickUp's rich text, so links, code, lists, @mentions and emoji survive and the text can be edited and posted back with `clickup-comment --edit`. Each comment has a `reply_count`; `--include-replies` also returns each comment's threaded `replies`. `--comment-limit` accepts 1-100 (ClickUp returns 25 per page, so larger limits make more requests). When part of the subtask tree failed to load, the object has `subtasks_incomplete: true` and the affected subtask a `subtasks_note`.
+
+### `clickup-list-tasks`
+
+Lists every task in a List, Folder or Space, subtasks included, one per line: task ID (the custom ID when the task has one), status, name and URL, tab-separated. Subtasks are indented under their parent task, and a last line counts the tasks.
+
+```sh
+clickup-list-tasks 901234567
+clickup-list-tasks 'https://app.clickup.com/123/v/li/901234567' --closed
+clickup-list-tasks space:90123 --json
+```
+
+The location can be a List, Folder or Space URL (a view URL such as `.../v/l/6-901234567-1` works too), a List ID, or `list:ID`, `folder:ID`, `space:ID`. `folder:ID` and `space:ID` use `CLICKUP_TEAM_ID` (or `--team-id`) as the workspace. Closed tasks are left out unless you pass `--closed`; `--no-subtasks` lists top-level tasks only. A List also shows tasks added to it from another home List, as ClickUp's List view does. `--json` prints each task's parent, home List, assignees and due date. Listing stops after 50 pages of 100 tasks, and the output says so.
 
 ### `clickup-pull-page` and `clickup-pull-task`
 

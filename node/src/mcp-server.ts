@@ -11,6 +11,7 @@ import { BufferedOutput, expandUser, parseCli, processOutput, stringOption, type
 import { run as runComment } from "./comment.js";
 import { ENV_FILE_ENV_VAR } from "./env.js";
 import { run as runFindDocs } from "./find-docs.js";
+import { run as runListTasks } from "./list-tasks.js";
 import { run as runMoveTask } from "./move-task.js";
 import { runPullPage, runPullTask } from "./pull.js";
 import { run as runReadTask } from "./read-task.js";
@@ -28,6 +29,7 @@ export interface ToolRunners {
   comment: Runner;
   moveTask: Runner;
   findDocs: Runner;
+  listTasks: Runner;
 }
 
 const defaultRunners: ToolRunners = {
@@ -39,6 +41,7 @@ const defaultRunners: ToolRunners = {
   comment: runComment,
   moveTask: runMoveTask,
   findDocs: runFindDocs,
+  listTasks: runListTasks,
 };
 
 export function moveTaskArgv({
@@ -135,6 +138,28 @@ export function findDocsArgv({ name = "", team_id = "", include_archived = false
   if (team_id) argv.push("--team-id", team_id);
   if (include_archived) argv.push("--archived");
   if (name) argv.push("--", name);
+  return argv;
+}
+
+export function listTasksArgv({
+  location,
+  team_id = "",
+  include_closed = false,
+  include_subtasks = true,
+  json = false,
+}: {
+  location: string;
+  team_id?: string;
+  include_closed?: boolean;
+  include_subtasks?: boolean;
+  json?: boolean;
+}): string[] {
+  const argv: string[] = [];
+  if (team_id) argv.push("--team-id", team_id);
+  if (include_closed) argv.push("--closed");
+  if (!include_subtasks) argv.push("--no-subtasks");
+  if (json) argv.push("--json");
+  argv.push("--", location);
   return argv;
 }
 
@@ -286,6 +311,12 @@ const FIND_DOCS_DESCRIPTION = `Find ClickUp Docs whose name contains the given t
 
 Returns one line per Doc: its URL, its name, and where it lives (Space, Folder, List or Workspace with the ID). Pass a Doc URL to pull_clickup_page to list its pages or pull them. Needs CLICKUP_TEAM_ID (or team_id). Archived Docs are left out unless include_archived=true.`;
 
+const LIST_TASKS_DESCRIPTION = `List every task in a ClickUp List, Folder or Space, subtasks included.
+
+location is a List, Folder or Space URL, a List ID, or list:ID, folder:ID or space:ID (folder:ID and space:ID need CLICKUP_TEAM_ID or team_id). Returns one line per task: task ID (the custom ID, such as IIHF-523, when the task has one), status, name and URL, tab-separated; subtasks are indented under their parent task, and a subtask whose parent is not listed ends with "subtask of <ID>". A last line counts the tasks. A List includes tasks added to it from another home List, as ClickUp's List view does.
+
+Closed tasks are left out unless include_closed=true. Set include_subtasks=false to list top-level tasks only. With json=true, returns a JSON document instead whose tasks carry id, custom_id, name, status, parent and parent_custom_id, home list, assignees, due_date and url. Pass a task ID to read_clickup_task or pull_clickup_task for its details. Results stop after 50 pages of 100 tasks; the output says so when that happens.`;
+
 const PULL_TASK_DESCRIPTION = `Save a ClickUp task as Markdown that update_clickup_task can push back.
 
 The result starts with front matter (clickup-task-id, clickup-team-id for custom IDs, outcome, task_type unless it is the default Task, status, priority, points, time_estimate), then the task name as a # heading, then the Markdown description, then one "## Checklist: Name" section per checklist. Start and due dates are not written because ClickUp does not report whether they include a time. With file_path, the Markdown is written to that file (refused if it exists unless overwrite=true); without file_path, it is returned. When task_id is omitted, CLICKUP_TASK_ID is used.`;
@@ -389,6 +420,22 @@ export function createServer(overrides: Partial<ToolRunners> = {}): McpServer {
       annotations: { readOnlyHint: true },
     },
     async (args) => callRunner(runners.findDocs, findDocsArgv(args)),
+  );
+
+  server.registerTool(
+    "list_clickup_tasks",
+    {
+      description: LIST_TASKS_DESCRIPTION,
+      inputSchema: {
+        location: z.string().describe("List, Folder or Space URL; a List ID; or list:ID, folder:ID, space:ID."),
+        team_id: z.string().default("").describe("Optional ClickUp team/workspace ID for folder:ID and space:ID; defaults to CLICKUP_TEAM_ID."),
+        include_closed: z.boolean().default(false).describe("Include closed tasks. Defaults to false."),
+        include_subtasks: z.boolean().default(true).describe("Include subtasks. Defaults to true."),
+        json: z.boolean().default(false).describe("Return JSON with each task's parent, home List, assignees and due date."),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => callRunner(runners.listTasks, listTasksArgv(args)),
   );
 
   server.registerTool(

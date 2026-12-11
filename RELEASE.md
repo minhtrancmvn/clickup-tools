@@ -6,7 +6,9 @@ Each pull request adds its changes under **Unreleased**. Merging to `main` publi
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- `clickup-list-tasks` and the `list_clickup_tasks` MCP tool list every task in a List, Folder or Space, with subtasks indented under their parent. Closed tasks are left out unless you ask (`--closed` / `include_closed`). `--json` / `json` returns each task's parent, home List, assignees and due date. A List also shows tasks added to it from another home List.
 
 ## 0.5.0 - 2026-12-02
 
