@@ -162,7 +162,8 @@ export interface DocLocation {
   id: string;
 }
 
-const LOCATION_URL_PATTERNS: Array<[RegExp, LocationKind]> = [
+/** List, Folder and Space URL patterns: group 1 is the Workspace ID, group 2 the location ID. */
+export const LOCATION_URL_PATTERNS: Array<[RegExp, LocationKind]> = [
   [/app\.clickup\.com\/(\d+)\/v\/li\/(\d+)/, "list"],
   [/app\.clickup\.com\/(\d+)\/v\/l\/\d+-(\d+)-\d+/, "list"],
   [/app\.clickup\.com\/(\d+)\/v\/f\/(\d+)/, "folder"],

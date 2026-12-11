@@ -78,6 +78,7 @@ describe("MCP protocol", () => {
       "add_clickup_comment",
       "edit_clickup_comment",
       "find_clickup_docs",
+      "list_clickup_tasks",
       "move_clickup_task",
       "pull_clickup_page",
       "pull_clickup_task",
@@ -87,6 +88,13 @@ describe("MCP protocol", () => {
     ]);
     expect(byName.edit_clickup_comment!.inputSchema.required).toEqual(["comment_id"]);
     expect(byName.move_clickup_task!.inputSchema.required).toEqual(["task_id", "list"]);
+    expect(byName.list_clickup_tasks!.inputSchema.required).toEqual(["location"]);
+    expect(byName.list_clickup_tasks!.inputSchema.properties).toMatchObject({
+      include_closed: { type: "boolean", default: false },
+      include_subtasks: { type: "boolean", default: true },
+      json: { type: "boolean", default: false },
+    });
+    expect(byName.list_clickup_tasks!.annotations).toMatchObject({ readOnlyHint: true });
     expect(byName.pull_clickup_page!.inputSchema.required).toEqual(["page_url"]);
     expect(byName.pull_clickup_task!.inputSchema.required ?? []).toEqual([]);
     expect(byName.update_clickup_page!.inputSchema.required).toEqual(["file_path"]);
@@ -150,6 +158,20 @@ describe("MCP protocol", () => {
 
     expect(textOf(result)).toMatch(/^Success\.\n[\s\S]*Comment 458 updated/);
     expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(["PUT https://api.clickup.com/api/v2/comment/458"]);
+    await client.close();
+  });
+
+  it("list_clickup_tasks_end_to_end_lists_a_list", async () => {
+    vi.stubEnv("CLICKUP_API_TOKEN", "pk_test");
+    const calls = stubFetch(() =>
+      jsonResponse({ tasks: [{ id: "86a", custom_id: "AITAI-292", name: "Login", status: { status: "open" }, url: "https://app.clickup.com/t/86a" }], last_page: true }),
+    );
+    const client = await connect();
+
+    const result = await client.callTool({ name: "list_clickup_tasks", arguments: { location: "901801482831" } });
+
+    expect(textOf(result)).toBe("Success.\nAITAI-292\topen\tLogin\thttps://app.clickup.com/t/86a\n-> 1 task in List 901801482831; closed tasks not included");
+    expect(calls.map((call) => call.url)).toEqual(["https://api.clickup.com/api/v2/list/901801482831/task?page=0&subtasks=true&include_timl=true"]);
     await client.close();
   });
 
